@@ -119,7 +119,7 @@ coef_plot_lmm <- function(model, model_name, out_dir, labels_map, dat = NULL, re
 
     ggplot2::geom_point(
       data = df_raw,
-      ggplot2::aes(x = x_raw, y = term_pretty, shape = "Raw β", fill = "Raw β"),
+      ggplot2::aes(x = x_raw, y = term_pretty, shape = "Raw \u03b2", fill = "Raw \u03b2"),
       inherit.aes = FALSE,
       size = 2.8, stroke = 0.8, color = COL$ink
     ) +
@@ -169,30 +169,30 @@ coef_plot_lmm <- function(model, model_name, out_dir, labels_map, dat = NULL, re
     ggplot2::scale_shape_manual(
       values = c(
         "Selected estimate" = 21,
-        "Raw β" = 23,
+        "Raw \u03b2" = 23,
         "Overall" = 22,
         "Low" = 24,
         "Mid" = 21,
         "High" = 25
       ),
-      breaks = c("Selected estimate", "Raw β", "Overall", "Low", "Mid", "High")
+      breaks = c("Selected estimate", "Raw \u03b2", "Overall", "Low", "Mid", "High")
     ) +
 
     ggplot2::scale_fill_manual(
       values = c(
         "Selected estimate" = COL$point,
-        "Raw β" = "white",
+        "Raw \u03b2" = "white",
         "Overall" = COL$overall,
         "Low" = COL$low,
         "Mid" = COL$mid,
         "High" = COL$high
       ),
-      breaks = c("Selected estimate", "Raw β", "Overall", "Low", "Mid", "High")
+      breaks = c("Selected estimate", "Raw \u03b2", "Overall", "Low", "Mid", "High")
     ) +
 
     ggplot2::labs(
       title = "Fixed-effect coefficients",
-      subtitle = paste0(model_name, " • interaction terms included as rows"),
+      subtitle = paste0(model_name, " \u2022 interaction terms included as rows"),
       x = "Adjusted estimate / marginal effect (95% CI where available)",
       y = NULL,
       shape = NULL,

@@ -1,0 +1,152 @@
+---
+title: "Getting Started with TreeArchi"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Getting Started with TreeArchi}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+## Installation
+
+```{r install, eval=FALSE}
+remotes::install_github(
+  "ESillfors/TreeArchi",
+  ref = "TreeArchi-v0.2.0",
+  build_vignettes = TRUE
+)
+vignette("treearchi-workflow", package = "TreeArchi")
+```
+
+## Input format
+
+Use one observation per row with unique column names. A single point or comma
+is a decimal separator, including in scientific notation. Omit thousands
+separators. Quote fields containing the delimiter. This synthetic UTF-8 example
+uses commas. Semicolons also work.
+
+```{r input}
+library(TreeArchi)
+data_path <- tempfile(fileext = ".csv")
+out_base <- tempfile()
+traits <- c("sba_degrees", "ba2", "bar", "cdhr", "rvr", "dhr", "sbr", "sbl",
+            "sbd", "clvr_m.2", "branch_len", "csh_raw", "ch_raw", "cd_raw",
+            "projected_area_m2", "alpha_volume_m3", "dbh_m", "tree_height_m",
+            "tree_vol_m3", "AGB_TLS")
+trees <- data.frame(tls_id = c("001", "002", "003"), genus = c("A", "B", "A"))
+for (i in seq_along(traits)) trees[[traits[i]]] <- i * c(0.8, 1, 1.3)
+write.csv(trees, data_path, row.names = FALSE)
+```
+
+## Manual setup
+
+Choose any trait columns. Unselected columns and identifiers remain text.
+Omit the ID to use row numbers stored separately.
+
+```{r manual}
+setup <- setup_treearchi_data(
+  data_path, out_base,
+  traits = c("projected_area_m2", "tree_vol_m3", "tree_height_m",
+             "alpha_volume_m3", "csh_raw", "branch_len"),
+  log_vars = c("projected_area_m2", "tree_vol_m3", "tree_height_m",
+               "alpha_volume_m3", "csh_raw", "branch_len"),
+  labels = c(projected_area_m2 = "Projected crown area (m²)",
+             tree_vol_m3 = "Tree volume (m³)", tree_height_m = "Tree height (m)",
+             alpha_volume_m3 = "Alpha volume (m³)", csh_raw = "Crown start height (m)",
+             branch_len = "Total branch length (m)"),
+  id_col = "tls_id"
+)
+setup$ids
+```
+
+## AmazonFACE preset
+
+The catalogue uses precomputed columns. Missing defaults trigger a warning.
+Inspect all labels and log settings below.
+
+```{r preset}
+catalogue <- setup_treearchi_data(data_path, out_base, preset = "amazonface")
+catalogue$trait_summary[, c("trait", "label", "log")]
+```
+
+### Select a subset
+
+Explicitly requested columns must exist.
+
+```{r subset}
+selected <- setup_treearchi_data(
+  data_path, out_base, preset = "amazonface",
+  traits = c("dbh_m", "tree_height_m", "tree_vol_m3", "sba_degrees")
+)
+```
+
+## Interactive selection
+
+Choose the file, columns, log settings, labels, ID and output folder.
+Save the printed command to repeat the selection.
+
+```{r select, eval=FALSE}
+setup <- select_treearchi_data()
+```
+
+## Labels and transformations
+
+Manual defaults are original names and no logs. Override individual labels
+with a named vector. Explicit NULL disables preset labels or log settings.
+Data stay on the original scale.
+
+```{r override}
+raw <- setup_treearchi_data(data_path, out_base, traits = selected$traits,
+  preset = "amazonface", log_vars = NULL, labels = c(dbh_m = "DBH (m)"))
+```
+
+## Automatic validation
+
+Empty fields, NA, N/A, NaN, NULL, na and n/a count as missing in traits.
+Check missing counts, infinities, constant traits and ranges before modelling.
+Each record must match the header width. IDs must be unique and present.
+
+```{r check}
+setup$n_complete
+setup$trait_summary
+```
+
+## Output and reproducibility
+
+Each run gets its own folder. DATA_CHECK.txt includes the separator and counts.
+trait_summary.csv contains per-trait statistics. Reload the snapshot or replay
+setup.R with the original input to create a fresh run.
+
+```{r replay}
+snapshot <- readRDS(file.path(setup$out_dir, "setup.rds"))
+source(file.path(snapshot$out_dir, "setup.R"), encoding = "UTF-8", local = TRUE)
+```
+
+## Basic modelling workflow
+
+Existing models read the CSV independently and ignore setup log settings.
+They use `metric_vars_allow` and may shift non-positive values before taking logs.
+Setup rejects these values for log traits and retains incomplete rows.
+
+Use a suitably sized dataset for modelling. The small example above only
+demonstrates setup.
+
+```{r model, eval=FALSE}
+data_path <- "path/to/your/data.csv"
+out_base <- "path/to/output/folder"
+res <- run_treearchi_mlr(
+  data_path = data_path,
+  out_base = out_base,
+  response_var = "projected_area_m2",
+  forced_var = "tree_vol_m3",
+  predictor_vars = c(
+    "tree_height_m",
+    "alpha_volume_m3",
+    "csh_raw",
+    "branch_len"
+  ),
+  random_effect_var = "genus",
+  id_col = "tls_id",
+  analysis_tag = "BASIC_MLR"
+)
+```

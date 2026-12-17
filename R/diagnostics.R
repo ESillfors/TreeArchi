@@ -261,8 +261,8 @@ make_diag_plots_lmm <- function(model,
       min.segment.length = 0
     ) +
     ggplot2::labs(
-      title = "Q–Q plot (scaled residuals)",
-      subtitle = paste0(response_label, " • fitted qqline with simulated 99% envelope"),
+      title = "Q\u2013Q plot (scaled residuals)",
+      subtitle = paste0(response_label, " \u2022 fitted qqline with simulated 99% envelope"),
       x = "Theoretical quantiles",
       y = "Scaled residual"
     ) +
@@ -351,7 +351,7 @@ make_diag_plots_lmm <- function(model,
     ) +
     ggplot2::labs(
       title = "Residuals vs leverage",
-      subtitle = paste0(response_label, " • leverage/Cook's D from fixed-part approximation"),
+      subtitle = paste0(response_label, " \u2022 leverage/Cook's D from fixed-part approximation"),
       x = "Leverage",
       y = "Scaled residual"
     ) +

@@ -21,6 +21,39 @@ run_treearchi_group_mlr(
   make_group_lineplots = TRUE
 )
 }
+\arguments{
+\item{data_path}{Path to input CSV data.}
+
+\item{out_base}{Output directory.}
+
+\item{response_var}{Response variable.}
+
+\item{group_var}{Grouping variable.}
+
+\item{predictor_vars}{Predictor variables.}
+
+\item{group_reference}{Reference group used in group MLR models.}
+
+\item{random_effect_var}{Random effect variable.}
+
+\item{id_col}{ID column.}
+
+\item{quadratic_vars}{Quadratic variables.}
+
+\item{interaction_pairs}{Interaction pairs.}
+
+\item{analysis_tag}{Analysis tag.}
+
+\item{run_diagnostics}{Logical.}
+
+\item{make_coef_plot}{Whether to plot coefficients.}
+
+\item{make_group_lineplots}{Whether to draw group-specific effect lines.}
+}
+\value{
+Invisibly, a list with model, formula, data, fixed effects,
+local effects and output directory.
+}
 \description{
 Run group-specific TreeArchi MLR workflow
 }

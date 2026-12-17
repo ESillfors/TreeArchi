@@ -9,30 +9,30 @@
 pretty_names <- c(
 
   # Shape traits
-  sba_degrees = "Stem Branch angle (°)",
-  ba2 = "Second Branch angle (°)",
+  sba_degrees = "Stem Branch angle (\u00b0)",
+  ba2 = "Second Branch angle (\u00b0)",
   bar = "Branch angle ratio",
   cdhr = "Crown spread",
   rvr = "Relative volume ratio",
   dhr = "DBH / height",
-  sbd = "Stem–branch distance (m)",
+  sbd = "Stem\u2013branch distance (m)",
   ch_raw = "Crown depth (m)",
   csh_raw = "Crown start height (m)",
 
   # Size traits
-  sbr = "Stem–branch radius (m)",
-  sbl = "Stem–branch length (m)",
-  clvr_m.2 = "Branch slenderness (m²)",
+  sbr = "Stem\u2013branch radius (m)",
+  sbl = "Stem\u2013branch length (m)",
+  clvr_m.2 = "Branch slenderness (m\u00b2)",
   branch_len = "Total branch length (m)",
-  branch_vol_m3 = "Total Branch volume (m³)",
+  branch_vol_m3 = "Total Branch volume (m\u00b3)",
   cd_raw = "Crown diameter (m)",
-  projected_area_m2 = "Projected crown area (m²)",
-  alpha_volume_m3 = "Alpha volume (m³)",
+  projected_area_m2 = "Projected crown area (m\u00b2)",
+  alpha_volume_m3 = "Alpha volume (m\u00b3)",
   dbh_m = "DBH (m)",
   tree_height_m = "Tree height (m)",
-  tree_vol_m3 = "Tree volume (m³)",
-  trunk_vol_m3 = "Trunk volume (m³)",
-  base_vol_0_10 = "Base volume (0–10%)",
+  tree_vol_m3 = "Tree volume (m\u00b3)",
+  trunk_vol_m3 = "Trunk volume (m\u00b3)",
+  base_vol_0_10 = "Base volume (0\u201310%)",
   AGB_TLS = "AGB (TLS)",
 
   # Common identifiers / grouping variables
@@ -162,7 +162,7 @@ pretty_term <- function(term, labels_map = pretty_names) {
           character(1)
         )
 
-        return(paste(parts_pretty, collapse = " × "))
+        return(paste(parts_pretty, collapse = " \u00d7 "))
       }
 
       tt

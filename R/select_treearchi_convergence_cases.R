@@ -396,7 +396,7 @@ select_treearchi_convergence_cases <- function(
 
   plot_tbl$interaction_label <- paste0(
     pretty_var_name(plot_tbl$focal_var),
-    " × ",
+    " \u00d7 ",
     pretty_var_name(plot_tbl$partner_var)
   )
 
@@ -432,7 +432,7 @@ select_treearchi_convergence_cases <- function(
         label = paste0(
           "d = ",
           round(distance_after, 3),
-          " | Δ = ",
+          " | \u0394 = ",
           round(convergence, 3)
         )
       ),
@@ -474,13 +474,13 @@ select_treearchi_convergence_cases <- function(
       subtitle = paste0(
         "Target group: ",
         target_group,
-        " → reference profile: ",
+        " \u2192 reference profile: ",
         paste(reference_group, collapse = ", "),
         ". Smaller distance means closer match."
       ),
       x = "Distance to reference profile after trimming",
       y = NULL,
-      fill = "Convergence\n(before − after)"
+      fill = "Convergence\n(before \u2212 after)"
     )
 
   ggplot2::ggsave(

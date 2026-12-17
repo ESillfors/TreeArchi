@@ -1,5 +1,10 @@
 #' Run group-specific TreeArchi MLR workflow
 #'
+#' @inheritParams run_treearchi_sensitivity
+#' @param make_coef_plot Whether to plot coefficients.
+#' @param make_group_lineplots Whether to draw group-specific effect lines.
+#' @return Invisibly, a list with model, formula, data, fixed effects,
+#'   local effects and output directory.
 #' @export
 run_treearchi_group_mlr <- function(data_path,
                                     out_base,
@@ -110,24 +115,24 @@ run_treearchi_group_mlr <- function(data_path,
       plot = "Plot",
       plot_factor = "Plot",
       genus = "Genus",
-      tree_vol_m3 = "Tree volume (m³)",
+      tree_vol_m3 = "Tree volume (m\u00b3)",
       tree_height_m = "Tree height (m)",
-      alpha_volume_m3 = "Alpha volume (m³)",
+      alpha_volume_m3 = "Alpha volume (m\u00b3)",
       csh_raw = "Crown start height (m)",
       ch_raw = "Crown depth (m)",
       branch_len = "Total branch length (m)",
-      projected_area_m2 = "Projected crown area (m²)",
+      projected_area_m2 = "Projected crown area (m\u00b2)",
       dbh_m = "DBH (m)",
-      sbd = "Stem–branch distance (m)",
-      sba_degrees = "Stem branch angle (°)",
-      ba2 = "Second branch angle (°)",
+      sbd = "Stem\u2013branch distance (m)",
+      sba_degrees = "Stem branch angle (\u00b0)",
+      ba2 = "Second branch angle (\u00b0)",
       bar = "Branch angle ratio",
       cdhr = "Crown spread"
     )
 
     vapply(x, function(xx) {
-      if (xx == "alpha_volume_m3") return("Alpha volume (m³) [3D]")
-      if (xx == "projected_area_m2") return("Projected crown area (m²) [2D]")
+      if (xx == "alpha_volume_m3") return("Alpha volume (m\u00b3) [3D]")
+      if (xx == "projected_area_m2") return("Projected crown area (m\u00b2) [2D]")
       if (xx %in% names(pretty_names)) return(unname(pretty_names[xx]))
       xx
     }, character(1))

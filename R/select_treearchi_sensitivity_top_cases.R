@@ -294,7 +294,7 @@ select_treearchi_sensitivity_top_cases <- function(
     plot_tbl$trim_tail,
     " | ",
     plot_tbl$focal_var,
-    " × ",
+    " \u00d7 ",
     plot_tbl$partner_var
   )
 

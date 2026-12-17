@@ -1,11 +1,3 @@
-`%>%` <- magrittr::`%>%`
-
-suppressPackageStartupMessages({
-  library(dplyr)
-  library(purrr)
-  library(tibble)
-})
-
 fit_lmer <- function(formula_obj, dat) {
   lme4::lmer(
     formula_obj,

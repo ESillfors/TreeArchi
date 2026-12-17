@@ -62,6 +62,56 @@ Rows containing missing values in the selected variables are removed automatical
 
 ---
 
+## Data setup
+
+Optional setup validates a comma or semicolon CSV and saves the command,
+data and summaries in a new folder under `out_base`. Use a single point or
+comma as the decimal separator. Quote decimal commas in comma-separated files.
+Thousands separators are unsupported.
+
+```r
+library(TreeArchi)
+data_path <- "path/to/your/data.csv"
+out_base <- "path/to/output/folder"
+setup <- setup_treearchi_data(
+  data_path, out_base,
+  traits = c("projected_area_m2", "tree_vol_m3", "tree_height_m",
+             "alpha_volume_m3", "csh_raw", "branch_len"),
+  log_vars = c("projected_area_m2", "tree_vol_m3", "tree_height_m",
+               "alpha_volume_m3", "csh_raw", "branch_len"),
+  labels = c(projected_area_m2 = "Projected crown area (m²)",
+             tree_vol_m3 = "Tree volume (m³)", tree_height_m = "Tree height (m)",
+             alpha_volume_m3 = "Alpha volume (m³)", csh_raw = "Crown start height (m)",
+             branch_len = "Total branch length (m)"),
+  id_col = "tls_id"
+)
+
+catalogue <- setup_treearchi_data(data_path, out_base, preset = "amazonface")
+selected <- setup_treearchi_data(
+  data_path, out_base, preset = "amazonface",
+  traits = c("dbh_m", "tree_height_m", "tree_vol_m3", "sba_degrees")
+)
+
+if (interactive()) setup <- select_treearchi_data()
+```
+
+Manual traits default to their column names and no logs. Partial named labels
+override individual defaults. Pass `labels = NULL` or `log_vars = NULL` to
+disable preset labels or logs. Existing models read the CSV independently and ignore setup log settings.
+They use `metric_vars_allow` and may shift non-positive values before taking logs.
+Setup rejects these values for log traits and retains incomplete rows.
+
+To install the development guide and open it, run
+
+```r
+remotes::install_github(
+  "ESillfors/TreeArchi",
+  ref = "TreeArchi-v0.2.0",
+  build_vignettes = TRUE
+)
+vignette("treearchi-workflow", package = "TreeArchi")
+```
+
 ## Basic workflow
 
 Before running the analysis, you normally only need to modify the following arguments:

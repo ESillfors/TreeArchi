@@ -19,6 +19,35 @@ run_treearchi_mlr(
   label_n = 5
 )
 }
+\arguments{
+\item{data_path}{Path to input CSV data.}
+
+\item{out_base}{Output directory.}
+
+\item{response_var}{Response variable.}
+
+\item{forced_var}{Column retained for size control.}
+
+\item{predictor_vars}{Predictor variables.}
+
+\item{random_effect_var}{Random effect variable.}
+
+\item{id_col}{ID column.}
+
+\item{analysis_tag}{Analysis tag.}
+
+\item{make_coef_plot}{Whether to plot coefficients.}
+
+\item{make_diagnostics}{Whether to produce diagnostic plots.}
+
+\item{make_local_effect_lineplots}{Whether to draw local effect lines.}
+
+\item{label_n}{Number of observations to label in diagnostics.}
+}
+\value{
+A list with output paths, analysed data, fitted models, effects,
+diagnostics and plots.
+}
 \description{
 Run the main TreeArchi MLR workflow
 }

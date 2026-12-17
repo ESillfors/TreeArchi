@@ -1,5 +1,13 @@
 #' Run the main TreeArchi MLR workflow
 #'
+#' @inheritParams run_treearchi_sensitivity
+#' @param make_coef_plot Whether to plot coefficients.
+#' @param forced_var Column retained for size control.
+#' @param make_diagnostics Whether to produce diagnostic plots.
+#' @param make_local_effect_lineplots Whether to draw local effect lines.
+#' @param label_n Number of observations to label in diagnostics.
+#' @return A list with output paths, analysed data, fitted models, effects,
+#'   diagnostics and plots.
 #' @export
 run_treearchi_mlr <- function(data_path,
                               out_base,
