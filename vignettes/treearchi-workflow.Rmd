@@ -42,8 +42,8 @@ write.csv(example, data_path, row.names = FALSE)
 TreeArchi helps you study how tree architectural traits relate to each
 other once tree size is taken into account. The workflow has four steps:
 
-1. **Set up your data** (this guide)
-2. Select traits: distributions, correlations and PCA (coming in a later version)
+1. **Set up your data**
+2. **Choose traits (Decision 1)** using distributions, correlations and PCA
 3. Fit size-controlled models
 4. Interpret the relationships
 
@@ -160,7 +160,146 @@ Each setup run creates its own folder in `out_base` with four files:
 | `setup.R` | the command that repeats this setup |
 | `setup.rds` | the setup object |
 
-## 5. Fit a model
+## 5. Decision 1 — which traits should you carry forward?
+
+Suppose you want to relate projected crown area to total branch length.
+Would measuring the crown in three dimensions add useful information?
+Use one command to examine this question from three angles.
+
+```{r decision1, message = FALSE}
+d1 <- run_treearchi_decision1(setup)
+```
+
+This runs all three analyses on the traits you chose during setup. The
+examples below use the **synthetic trees** from Option A. Each call saves
+the figures (PNG), tables (CSV) and numerical results (`decision1.rds`)
+in a new folder. Use `d1$out_dir` to find it.
+
+### Read the distributions
+
+```{r distributions, fig.width = 7.5, fig.height = 12.5, dpi = 160, out.width = "100%", fig.alt = "Histograms of the seven traits. Six are compared on their original and natural log scales. Stem-branch angle stays on its original scale."}
+d1$plots$distributions
+```
+
+Start with the units and range. Here, a few trees have much larger alpha
+volumes than most of the sample. The natural log (ln) brings that long
+right tail closer to the centre. Stem–branch angle stays in degrees.
+Check extreme values against the original measurements before deciding
+whether they are errors or unusual trees.
+
+Each histogram uses all finite values for that trait. The table
+`d1$distributions` gives counts, missing values, quartiles and other
+summaries for each scale. For the next two analyses, TreeArchi applies
+the requested logs once and uses the same trees with finite values for
+**every** selected trait. Here that leaves **`r d1$n_complete` of
+`r d1$n_obs` trees**. You need at least three such trees and at least
+two traits. Every selected trait must vary in this sample. No values
+are imputed.
+
+### Compare the correlation matrices
+
+```{r correlations, fig.width = 7.5, fig.height = 6.5, dpi = 160, out.width = "100%", fig.alt = "Pearson and Spearman correlations for all seven traits. Alpha volume and total branch length have a strong positive association by both measures."}
+d1$plots$correlations
+```
+
+Read the same pair on opposite sides of the diagonal.
+
+- **Below** the diagonal, Pearson's correlation describes the strength
+  and direction of a linear relationship on the analysis scale.
+- **Above** the diagonal, Spearman's correlation compares ranks. It can
+  capture a consistently increasing or decreasing relationship that curves.
+
+For alpha volume and total branch length, the two values are
+**`r round(d1$correlations$pearson["alpha_volume_m3", "branch_len"], 2)`**
+and **`r round(d1$correlations$spearman["alpha_volume_m3", "branch_len"], 2)`**.
+Both are close to +1, so trees with greater alpha volume tend to have
+longer branches in total. Near −1 the traits move in opposite directions.
+Near zero, inspect the pair for other patterns, such as a U-shaped
+relationship. If the two measures disagree, look for curvature, unusual
+trees or groups in a scatterplot.
+
+The full matrices are in `d1$correlations$pearson` and
+`d1$correlations$spearman`. **Tree size can drive both traits.** These
+correlations describe the observed trees before any size control.
+
+### Read the PCA alongside the correlations
+
+Principal component analysis (PCA) summarises how traits vary together.
+TreeArchi centres each trait and divides it by its standard deviation so
+that a change of units does not give one trait more weight.
+
+```{r loadings, fig.width = 7.5, fig.height = 4.5, dpi = 160, out.width = "100%", fig.alt = "Trait weights on each principal component. Several size and crown traits have similar weights on PC1. Crown start height and branch angle stand out on PC2."}
+d1$plots$loadings
+```
+
+Read one column at a time. The percentage is the share of total variation
+summarised by that component. A **loading** is the weight of a standardised
+trait. Large absolute weights identify the traits that define the axis.
+Like signs mean those traits contribute in the same direction. Opposite
+signs indicate a contrast. All signs on an axis can flip together without
+changing the interpretation.
+
+Here, alpha volume and total branch length have similar weights on PC1,
+along with tree volume and height. This supports the idea that they share
+a size-related pattern. Crown start height and stem–branch angle stand out
+on PC2. An angle can therefore add a distinct aspect of architecture even
+if it contributes little to PC1.
+
+```{r scores, fig.width = 7.5, fig.height = 4.8, dpi = 160, out.width = "100%", fig.alt = "Each synthetic tree plotted by its scores on the first two principal components."}
+d1$plots$scores
+```
+
+Each point is a tree. **Scores** locate it along the combinations of traits
+shown above. Nearby trees have similar scores on these two axes. Together,
+the axes capture **`r round(100 * d1$pca$variance$cumulative[2], 1)`%** of
+the variation, so trees can still differ on later axes. Use
+`d1$pca$scores` to trace an isolated point back to its ID, and
+`d1$pca$loadings` and `d1$pca$variance` to examine other axes.
+
+### Try a different subset with the same setup
+
+If your question focuses on projected area and branching, try leaving
+out alpha volume while keeping total branch length. This is a choice
+about what you want to measure. A high correlation alone cannot make it.
+
+```{r comparison, message = FALSE}
+candidate <- setdiff(setup$traits, "alpha_volume_m3")
+alternative <- run_treearchi_decision1(setup, traits = candidate)
+```
+
+```{r compare-runs, echo = FALSE}
+runs <- list(d1, alternative)
+knitr::kable(data.frame(
+  Subset = c("All setup traits", "Without alpha volume"),
+  Traits = vapply(runs, function(x) length(x$traits), integer(1)),
+  Trees = vapply(runs, function(x) x$n_complete, numeric(1)),
+  PC1 = vapply(runs, function(x) sprintf("%.1f%%", 100 * x$pca$variance$proportion[1]), character(1)),
+  PC2 = vapply(runs, function(x) sprintf("%.1f%%", 100 * x$pca$variance$proportion[2]), character(1))
+))
+```
+
+Both runs use the same trees here. With missing data, dropping a trait
+can bring trees back into the analysis. Compare the IDs in the two score
+tables before attributing changes to the subset. Compare which traits
+define the axes, too. The percentages describe different sets of traits,
+so a larger PC1 percentage does not make a subset better.
+
+`alternative` contains all three sets of results. You can try another
+combination from `setup$traits` without rereading the CSV or changing
+`setup` or `d1`. In a new R session, reload the saved setup with
+`setup <- readRDS("path/to/setup.rds")`.
+
+**You make the final selection.** If the question concerns three-dimensional
+crown structure, alpha volume may be essential even when it tracks total
+branch length closely. Consider what each trait measures, how reliably
+it was measured, and whether two traits share inputs by definition.
+Record your chosen names and reasons in your script. TreeArchi applies
+no automatic cut-off and leaves the model inputs to you.
+
+## 6. Fit a model
+
+The example below illustrates a separate modelling choice. Supply the
+response, size control and predictors for your own question explicitly.
 
 ```{r, eval = FALSE}
 res <- run_treearchi_mlr(

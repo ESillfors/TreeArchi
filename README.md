@@ -14,6 +14,7 @@ TreeArchi was developed for terrestrial laser scanning (TLS)-derived tree archit
 
 ## Features
 
+- Joint exploration of trait distributions, correlations and PCA
 - Size-controlled linear mixed-effects models
 - Automatic backward BIC model selection
 - Quadratic effects
@@ -111,6 +112,32 @@ remotes::install_github(
 )
 vignette("treearchi-workflow", package = "TreeArchi")
 ```
+
+## Decision 1 — choose traits for your question
+
+After setup, run all three analyses together. The example uses the manual
+setup above.
+
+```r
+d1 <- run_treearchi_decision1(setup)
+d1$out_dir
+
+# Compare a different trait set using the same setup.
+candidate <- setdiff(setup$traits, "alpha_volume_m3")
+alternative <- run_treearchi_decision1(setup, traits = candidate)
+```
+
+Each run saves tables, figures and a numerical snapshot under `out_base`.
+Inspect `d1$plots$distributions` for skew and unusual observations.
+Use `d1$plots$correlations` to compare Pearson and Spearman correlations,
+then read `d1$plots$loadings` and `d1$plots$scores` together to see how
+traits and trees relate to the main axes of variation.
+
+Distributions use each trait's finite values. Both matrices and the
+standardised PCA use the same complete, finite rows after applying the
+setup log settings. Check `d1$n_complete` again for each subset. These
+results include size effects. Choose traits yourself using the statistics,
+the biology and measurement quality, then specify the model inputs below.
 
 ## Basic workflow
 

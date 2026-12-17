@@ -90,6 +90,18 @@ setup_command <- function(x) {
     paste0("  ", names(args), " = ", values, c(rep(",", length(args) - 1), "")), ")")
 }
 
+new_run_directory <- function(out_base, stage) {
+  prefix <- file.path(out_base, paste0(stage, format(Sys.time(), "_%Y%m%d_%H%M%S")))
+  folder <- prefix
+  i <- 0L
+  while (!dir.create(folder, showWarnings = FALSE)) {
+    if (!file.exists(folder)) stop("Cannot create output directory: ", folder)
+    i <- i + 1L
+    folder <- paste0(prefix, "_", i)
+  }
+  folder
+}
+
 #' Prepare and validate tree trait data
 #'
 #' Reads a UTF-8 comma or semicolon CSV. A single decimal point or comma
@@ -150,14 +162,7 @@ setup_treearchi_data <- function(data_path, out_base, traits = NULL, log_vars = 
   }
   if (!dir.exists(out_base)) dir.create(out_base, recursive = TRUE)
   out_base <- normalizePath(out_base, winslash = "/", mustWork = TRUE)
-  prefix <- file.path(out_base, format(Sys.time(), "00_data_setup_%Y%m%d_%H%M%S"))
-  folder <- prefix
-  i <- 0L
-  while (!dir.create(folder, showWarnings = FALSE)) {
-    if (!file.exists(folder)) stop("Cannot create output directory: ", folder)
-    i <- i + 1L
-    folder <- paste0(prefix, "_", i)
-  }
+  folder <- new_run_directory(out_base, "00_data_setup")
   result <- c(opt, list(data = data, ids = ids, id_col = id_col, preset = preset,
                         data_path = data_path, out_base = out_base, out_dir = folder,
                         separator = input$sep, trait_summary = summary,
