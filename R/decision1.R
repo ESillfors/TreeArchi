@@ -1,8 +1,8 @@
 #' Explore architectural traits for Decision 1
 #'
 #' Compare distributions, correlations and principal component analysis (PCA)
-#' in one report. Choose which traits to retain using these results and your
-#' biological question. TreeArchi never selects or removes traits for you.
+#' in one report. Review alternative starting sets for general-to-specific
+#' modelling. The final choice depends on your biological question.
 #'
 #' @param setup A list returned by [setup_treearchi_data()] or
 #'   [select_treearchi_data()], including one restored from setup.rds.
@@ -53,6 +53,33 @@
 #' from the heatmap. The ordering uses the strongest absolute association
 #' among the displayed components.
 #'
+#' @section Candidate trait sets:
+#' Each trait is associated with its strongest absolute trait-PC correlation
+#' across all non-null components, regardless of `show_pcs`. A group requires
+#' the same strongest component, absolute trait-PC correlations of at least
+#' 0.70 and absolute Pearson correlations of at least 0.90 on the analysis
+#' scale. The signs of each pair must agree with their relative directions
+#' on the component. Complete linkage groups the strongest supported pairs
+#' first and requires every pair in a group to qualify. These cutoffs are
+#' screening heuristics. Size or a shared calculation can also explain overlap.
+#'
+#' Set 1 combines the first trait in each group (in input order, without
+#' biological ranking) with every ungrouped trait. Each further set changes
+#' one representative. With no groups, the only set contains all traits.
+#' Consider the distribution, response to transformation, measurement quality
+#' and biological relevance of each choice. Edit a set before reusing it as
+#' `traits` and supply the same `derived_from` list. A rerun needs at least
+#' two traits. No suggestion changes the input, PCA or correlations.
+#'
+#' Each set is checked for direct links between derived traits and any of
+#' their declared inputs. In `checks$dependencies`, an empty string means
+#' no declared links in that set and `NA` means no definitions supplied.
+#' `linear_original` and `linear_analysis` flag numerical rank deficiency
+#' on the common sample after centering and scaling (QR tolerance 1e-10).
+#' These are `NA` with as many or more traits than trees. Rank checks cannot
+#' rule out nonlinear or undeclared calculations. `strong_pairs` lists any
+#' remaining Avoid pairs for separate review. Flags never remove a trait.
+#'
 #' Each call creates a new `01_decision1_*` folder under `setup$out_base`.
 #' It contains Decision_1.pdf, decision1.rds (results and settings without
 #' plots), distributions.csv, correlations.csv, pca_traits.csv and
@@ -69,7 +96,14 @@
 #'   * `pca` contains `trait_correlations`, `displayed`, `trait_order`,
 #'     `variance` (eigenvalues, proportions and cumulative proportions),
 #'     `loadings`, `scores` with observation IDs, `center` and `scale`.
-#'   * `plots` contains `distributions`, `pearson_original`, `correlations`
+#'   * `candidates` contains `groups` of possible substitutes, `retained`
+#'     individual traits, editable character vectors in `sets`, one row of
+#'     `checks` per set, per-trait `evidence` and the `min_pc` and `min_pair`
+#'     thresholds. Evidence includes the finite count for each distribution,
+#'     the strongest component and its correlation, and the weakest absolute
+#'     within-group Pearson correlation on each scale. These suggestions
+#'     are also saved in decision1.rds.
+#'   * `plots` contains `candidates`, `distributions`, `pearson_original`, `correlations`
 #'     (after transformations), `compatibility`, optional `spearman`,
 #'     `trait_pc`, `scree`, `scores` and the legacy `loadings` plot.
 #' @examples
@@ -81,6 +115,8 @@
 #' d1 <- run_treearchi_trait_selection(setup)
 #' d1$correlations$pairs
 #' d1$pca$trait_correlations
+#' d1$candidates$checks
+#' selected_traits <- d1$candidates$sets[[1]]
 #' @export
 run_treearchi_trait_selection <- function(setup, traits = setup$traits, group_by = NULL,
                                           spearman = FALSE, derived_from = NULL,
@@ -142,6 +178,7 @@ run_treearchi_trait_selection <- function(setup, traits = setup$traits, group_by
                  n_obs = nrow(x), n_complete = nrow(complete), ids = setup$ids, included = keep,
                  distributions = dist, correlations = correlations, pca = pca,
                  out_dir = new_run_directory(setup$out_base, "01_decision1"))
+  result$candidates <- decision1_candidates(result, original, x)
   result$plots <- decision1_plots(result, original, x, groups)
   write_decision1(result)
   message("Decision 1 used ", result$n_complete, " of ", result$n_obs,

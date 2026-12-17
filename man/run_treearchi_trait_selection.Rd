@@ -58,15 +58,22 @@ optional \code{spearman}, \code{compatibility} and \code{derived} matrices and t
 \item \code{pca} contains \code{trait_correlations}, \code{displayed}, \code{trait_order},
 \code{variance} (eigenvalues, proportions and cumulative proportions),
 \code{loadings}, \code{scores} with observation IDs, \code{center} and \code{scale}.
-\item \code{plots} contains \code{distributions}, \code{pearson_original}, \code{correlations}
+\item \code{candidates} contains \code{groups} of possible substitutes, \code{retained}
+individual traits, editable character vectors in \code{sets}, one row of
+\code{checks} per set, per-trait \code{evidence} and the \code{min_pc} and \code{min_pair}
+thresholds. Evidence includes the finite count for each distribution,
+the strongest component and its correlation, and the weakest absolute
+within-group Pearson correlation on each scale. These suggestions
+are also saved in decision1.rds.
+\item \code{plots} contains \code{candidates}, \code{distributions}, \code{pearson_original}, \code{correlations}
 (after transformations), \code{compatibility}, optional \code{spearman},
 \code{trait_pc}, \code{scree}, \code{scores} and the legacy \code{loadings} plot.
 }
 }
 \description{
 Compare distributions, correlations and principal component analysis (PCA)
-in one report. Choose which traits to retain using these results and your
-biological question. TreeArchi never selects or removes traits for you.
+in one report. Review alternative starting sets for general-to-specific
+modelling. The final choice depends on your biological question.
 }
 \details{
 To compare a different subset, reuse the same setup. For example:
@@ -100,12 +107,41 @@ positively. Trait-PC correlations are correlations with scores. Components
 with effectively zero variance have undefined correlations and are omitted
 from the heatmap. The ordering uses the strongest absolute association
 among the displayed components.
+}
+\section{Candidate trait sets}{
+
+Each trait is associated with its strongest absolute trait-PC correlation
+across all non-null components, regardless of \code{show_pcs}. A group requires
+the same strongest component, absolute trait-PC correlations of at least
+0.70 and absolute Pearson correlations of at least 0.90 on the analysis
+scale. The signs of each pair must agree with their relative directions
+on the component. Complete linkage groups the strongest supported pairs
+first and requires every pair in a group to qualify. These cutoffs are
+screening heuristics. Size or a shared calculation can also explain overlap.
+
+Set 1 combines the first trait in each group (in input order, without
+biological ranking) with every ungrouped trait. Each further set changes
+one representative. With no groups, the only set contains all traits.
+Consider the distribution, response to transformation, measurement quality
+and biological relevance of each choice. Edit a set before reusing it as
+\code{traits} and supply the same \code{derived_from} list. A rerun needs at least
+two traits. No suggestion changes the input, PCA or correlations.
+
+Each set is checked for direct links between derived traits and any of
+their declared inputs. In \code{checks$dependencies}, an empty string means
+no declared links in that set and \code{NA} means no definitions supplied.
+\code{linear_original} and \code{linear_analysis} flag numerical rank deficiency
+on the common sample after centering and scaling (QR tolerance 1e-10).
+These are \code{NA} with as many or more traits than trees. Rank checks cannot
+rule out nonlinear or undeclared calculations. \code{strong_pairs} lists any
+remaining Avoid pairs for separate review. Flags never remove a trait.
 
 Each call creates a new \verb{01_decision1_*} folder under \code{setup$out_base}.
 It contains Decision_1.pdf, decision1.rds (results and settings without
 plots), distributions.csv, correlations.csv, pca_traits.csv and
 pca_scores.csv. Read score IDs as text to preserve leading zeros.
 }
+
 \examples{
 path <- tempfile(fileext = ".csv")
 writeLines(c("dbh_m,tree_height_m,tree_vol_m3", "0.2,15,0.3",
@@ -115,4 +151,6 @@ setup <- setup_treearchi_data(path, tempdir(),
 d1 <- run_treearchi_trait_selection(setup)
 d1$correlations$pairs
 d1$pca$trait_correlations
+d1$candidates$checks
+selected_traits <- d1$candidates$sets[[1]]
 }

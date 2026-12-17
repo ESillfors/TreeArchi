@@ -205,5 +205,83 @@ decision1_plots <- function(result, original, x, groups) {
     plots$scores <- plots$scores + ggplot2::ylim(-1, 1) +
       ggplot2::labs(subtitle = "Only PC1 varies. Overlapping points can hide individual trees.")
   }
+  plots$candidates <- decision1_candidate_plot(result)
   plots
+}
+
+# A single summary for the PDF, the guide and interactive use.
+decision1_candidate_plot <- function(result) {
+  cand <- result$candidates
+  checks <- cand$checks
+  d <- cand$evidence
+  d <- d[match(c(unlist(cand$groups, use.names = FALSE), cand$retained), d$trait), ]
+  grouped <- !is.na(d$group)
+  d$choice <- ifelse(grouped, d$group, "Keep")
+  d$tone <- ifelse(grouped, "#8B2364", "#664B97")
+  d$label <- decision1_labels(result)[d$trait]
+  d$label <- stringr::str_trunc(ifelse(nchar(d$label) > 33, d$trait, d$label), 33)
+  calculated <- d$trait %in% names(result$derived_from)
+  d$label[calculated] <- paste(d$label[calculated], "*")
+  d$sample <- sprintf("%s (%d)", ifelse(d$scale == "log", "log", "raw"), d$n)
+  d$axis <- sprintf("%s   %+.2f", d$pc, d$r_pc)
+  d$pair <- ifelse(grouped, sprintf("%.2f / %.2f", d$min_abs_r_original, d$min_abs_r), "")
+  d$sets <- "All"
+  for (i in which(grouped)) {
+    ids <- which(vapply(cand$sets, function(s) d$trait[i] %in% s, logical(1)))
+    # Set 1's representative stays in all but its own group's swaps.
+    others <- setdiff(seq_along(cand$sets), ids)
+    d$sets[i] <- if (length(ids) <= 3L) paste(ids, collapse = ", ") else
+      if (length(others) <= 2L) paste("Except", paste(others, collapse = ", ")) else
+        paste(length(ids), "sets")
+  }
+  d$trait <- factor(d$trait, levels = rev(d$trait))
+  total <- nrow(checks)
+  subtitle <- if (any(grouped)) {
+    sprintf("Choose one representative per pink group. Keep the biologically relevant traits in lilac.\n%d editable sets with %d %s each. Set 1 uses input order. Each alternative changes one representative.",
+            total, checks$n_traits[1], if (checks$n_traits[1] == 1L) "trait" else "traits")
+  } else {
+    "No group meets both criteria. Start with all biologically relevant traits and check their definitions."
+  }
+  flag <- function(x) {
+    if (all(x)) return(if (total == 1L) "Set 1" else "all sets")
+    if (!any(x)) return("none")
+    if (sum(x) > 5L) return(sprintf("%d of %d sets", sum(x), total))
+    paste(if (sum(x) == 1L) "Set" else "Sets", paste(which(x), collapse = ", "))
+  }
+  links <- if (is.null(result$derived_from)) "definitions not supplied" else
+    flag(nzchar(checks$dependencies))
+  linear <- if (anyNA(checks$linear_original)) "too few trees to assess" else
+    flag(checks$linear_original | checks$linear_analysis)
+  caption <- paste0(
+    sprintf("Groups share a strongest PC (|r| >= %.2f). Every pair must also have |r| >= %.2f on the analysis scale.",
+            cand$min_pc, cand$min_pair),
+    "\nMin. |r| shows the weakest Pearson link on each scale (original / analysis). Counts are finite values per trait.",
+    "\n", if (any(calculated)) "* Calculated trait.    ", "Declared links: ", links,
+    ".    Linear dependence on either scale: ", linear, ".",
+    "\nRemaining strong pairs: ", flag(nzchar(checks$strong_pairs)),
+    ".    Review individual links and pairs in candidates$checks."
+  )
+  pal <- treearchi_cor_palette()
+  ggplot2::ggplot(d, ggplot2::aes(y = .data$trait)) +
+    ggplot2::geom_tile(ggplot2::aes(x = 50, fill = .data$choice == "Keep"),
+                       width = 100, height = .93, alpha = .3) +
+    ggplot2::geom_tile(ggplot2::aes(x = 6.7, fill = .data$choice == "Keep"),
+                       width = 13.4, height = .93) +
+    ggplot2::scale_fill_manual(values = c("TRUE" = "#D9CCF0", "FALSE" = "#F3B6DC"), guide = "none") +
+    ggplot2::geom_text(ggplot2::aes(label = .data$choice, colour = .data$tone),
+                       x = 6.7, fontface = "bold", size = 4) +
+    ggplot2::scale_colour_identity() +
+    ggplot2::geom_text(ggplot2::aes(label = .data$label), x = 15, hjust = 0, colour = pal$ink, size = 4) +
+    ggplot2::geom_text(ggplot2::aes(label = .data$sample), x = 53, colour = pal$muted, size = 3.8) +
+    ggplot2::geom_text(ggplot2::aes(label = .data$axis), x = 68, colour = pal$ink, size = 4) +
+    ggplot2::geom_text(ggplot2::aes(label = .data$pair), x = 83, colour = pal$ink, size = 3.8) +
+    ggplot2::geom_text(ggplot2::aes(label = .data$sets), x = 95, colour = pal$ink, size = 3.8) +
+    ggplot2::scale_x_continuous(position = "top", limits = c(0, 100), expand = c(0, 0),
+                                breaks = c(6.7, 31, 53, 68, 83, 95),
+                                labels = c("Choice", "Trait", "Scale (n)", "Strongest PC", "Min. |r|", "Sets")) +
+    ggplot2::labs(title = "Candidate trait sets", subtitle = subtitle, caption = caption,
+                  x = NULL, y = NULL) +
+    treearchi_heatmap_theme() +
+    ggplot2::theme(axis.text.y = ggplot2::element_blank(),
+                   axis.text.x = ggplot2::element_text(face = "bold"))
 }

@@ -66,6 +66,18 @@ stopifnot(identical(p$scores$id, setup$ids[rows]),
 strongest <- max.col(abs(p$trait_correlations[p$trait_order, active]), ties.method = "first")
 stopifnot(setequal(p$trait_order, result$traits), !is.unsorted(strongest))
 
+# Changing one representative changes only the relevant dependency flags.
+cand <- result$candidates
+stopifnot(identical(cand$groups[[1]], c("crown width", "span")),
+          identical(cand$retained, c("height", "area")),
+          identical(cand$sets[[1]], c("height", "crown width", "area")),
+          identical(cand$sets[[2]], c("height", "span", "area")),
+          identical(cand$checks$set, names(cand$sets)),
+          identical(cand$checks$dependencies,
+                    c("area uses height, area uses crown width", "area uses height")),
+          identical(cand$evidence$n, as.numeric(colSums(is.finite(as.matrix(setup$data[setup$traits]))))),
+          identical(cand$evidence$scale, c("log", rep("original", 3))))
+
 # Changing the subset restores rows and preserves both the setup and the previous run.
 pick <- c("crown width", "height")
 restored <- readRDS(file.path(setup$out_dir, "setup.rds"))
@@ -86,6 +98,8 @@ stopifnot(identical(again$traits, pick), identical(again$labels, setup$labels[pi
 legacy <- run_treearchi_decision1(setup)
 stopifnot(isTRUE(all.equal(legacy$correlations$spearman, cor(x, method = "spearman"))),
           identical(legacy$correlations$pearson, r$pearson), identical(legacy$pca, p),
+          identical(legacy$candidates$sets, cand$sets),
+          all(is.na(legacy$candidates$checks$dependencies)),
           "spearman" %in% names(legacy$plots), legacy$out_dir != result$out_dir)
 files <- c("Decision_1.pdf", "decision1.rds", "distributions.csv", "correlations.csv",
            "pca_traits.csv", "pca_scores.csv")
@@ -96,7 +110,7 @@ for (run in list(result, again, legacy)) {
             all(file.size(file.path(run$out_dir, files)) > 0),
             identical(snapshot, run[names(run) != "plots"]),
             all(c("distributions", "pearson_original", "correlations", "compatibility",
-                  "trait_pc", "scree", "scores", "loadings") %in% names(run$plots)))
+                  "trait_pc", "scree", "scores", "loadings", "candidates") %in% names(run$plots)))
 }
 ids <- read.csv(file.path(result$out_dir, "pca_scores.csv"), colClasses = "character")$id
 pc <- read.csv(file.path(result$out_dir, "pca_traits.csv"))

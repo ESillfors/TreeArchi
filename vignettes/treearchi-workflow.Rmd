@@ -44,7 +44,7 @@ body th, body td { padding: 9px 14px; border: none; border-bottom: 1px solid #E5
 body th { background: #F1F4F9; color: #233451; font-weight: 600; }
 th small { display: block; font-size: 12px; color: #526174; font-weight: normal; }
 body table tr:nth-child(even) { background: #F9FAFC; }
-.table-wrap, .figure-panel { overflow-x: auto; }
+.table-wrap, .figure-panel, .candidates { overflow-x: auto; }
 .overview { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 26px 0 20px; }
 .overview a { display: block; padding: 16px 18px; font-size: 15.5px; line-height: 1.5;
   background: #F4F6FA; border-top: 3px solid var(--tone); text-decoration: none; color: #273549; }
@@ -58,8 +58,8 @@ body table tr:nth-child(even) { background: #F9FAFC; }
 .views input:focus-visible + label { outline: 3px solid #C86B98; }
 .figure-panel { display: none; order: 1; width: 100%; padding: 8px 0; }
 .views input:checked + label + .figure-panel { display: block; }
-.figure-panel p { margin: 0; max-width: none; }
-.figure-panel img { display: block; box-sizing: border-box; margin: 0; width: 100%; min-width: 730px; max-width: none; }
+.figure-panel p, .candidates p { margin: 0; max-width: none; }
+.figure-panel img, .candidates img { display: block; box-sizing: border-box; margin: 0; width: 100%; min-width: 730px; max-width: none; }
 .final { padding: 14px 18px; border-left: 3px solid #9C1F7A; background: #FBF3F8; margin-top: 22px; }
 @media (max-width: 680px) {
   body { padding: 24px 16px; font-size: 16px; }
@@ -71,7 +71,7 @@ body table tr:nth-child(even) { background: #F9FAFC; }
   .views { display: block; }
   .views label, .views input { display: none; }
   .figure-panel { display: block; break-inside: avoid; }
-  .figure-panel img { min-width: 0; }
+  .figure-panel img, .candidates img { min-width: 0; }
 }
 </style>
 
@@ -264,11 +264,24 @@ relationships. One command gives you three complementary views.
 
 <div class="primary">
 
-```{r decision1}
+```{r basic-decision1, eval=FALSE}
 d1 <- run_treearchi_trait_selection(setup)
 ```
 
 </div>
+
+If you know how traits were calculated, include their inputs in that
+same call. We use this version for the synthetic trees so each candidate
+set can be checked against the three known calculations.
+
+```{r decision1}
+calculations <- list(
+  ch_raw = c("tree_height_m", "csh_raw"),
+  bar = c("ba2", "sba_degrees"),
+  dhr = c("dbh_m", "tree_height_m")
+)
+d1 <- run_treearchi_trait_selection(setup, derived_from = calculations)
+```
 
 ```{=html}
 <div class="overview">
@@ -278,8 +291,8 @@ d1 <- run_treearchi_trait_selection(setup)
 </div>
 ```
 
-Open `Decision_1.pdf` in the folder shown by `d1$out_dir` for the full
-report. In this guide, use the tabs to switch between figures.
+Use the tabs to compare figures, then [review the candidate sets](#candidate-sets).
+The full report is in `Decision_1.pdf` in the folder shown by `d1$out_dir`.
 
 ### Distributions {#distributions}
 
@@ -399,8 +412,8 @@ d1$plots$compatibility
 The compatibility view uses the absolute Pearson correlation after the
 chosen transformations. **Free**, **Judgment** and **Avoid** are prompts
 for discussion. Even a weak correlation can hide a mathematical link,
-as when DBH is used to calculate DBH / height. You can flag known
-calculations with `derived_from` (see `?run_treearchi_trait_selection`).
+as when DBH is used to calculate DBH / height. An asterisk marks a
+declared calculation in the candidate summary below.
 
 ### Principal component analysis {#pca}
 
@@ -455,40 +468,57 @@ similar scores on the first two axes. These axes capture
 `r sprintf("%.1f%%", 100 * d1$pca$variance$cumulative[2])` of total variation,
 so trees can still differ on other axes.
 
-### Select representative traits
+### Select representative traits {#candidate-sets}
 
 <div class="question">Which traits provide meaningful and complementary biological information?</div>
 
-```{r interpretation, include=FALSE}
-r <- d1$correlations$pearson
-pc <- d1$pca$trait_correlations
-fmt <- function(x) sprintf("%.2f", x)
+Start broad for general-to-specific modelling. **Choose one biologically
+meaningful representative from each pink group** and keep the other
+relevant traits in lilac. Each alternative changes one choice from Set 1.
+The order follows the input columns and carries no biological ranking.
+
+<div class="candidates">
+
+```{r candidates, echo=FALSE, fig.height=7.6, fig.alt='DBH and tree volume form one group. Projected crown area and diameter form another. All twelve individual traits remain in each of the three starting sets.'}
+d1$plots$candidates
 ```
 
-In these synthetic trees, projected crown area and crown diameter are
-strongly correlated after logging (**r = `r fmt(r["projected_area_m2", "cd_raw"])`**).
-Both track PC1 closely (correlations of
-`r fmt(pc["projected_area_m2", "PC1"])` and `r fmt(pc["cd_raw", "PC1"])`).
-Stem–branch angle tracks PC2 instead
-(`r fmt(pc["sba_degrees", "PC2"])`).
+</div>
 
-For a question about horizontal canopy cover, you might retain projected
-crown area and leave out diameter. Branch angle adds information about
-branch orientation. Try a set focused on cover, tree stature and branching
-without repeating data setup.
+**Read the PCA first.** Projected crown area and diameter both track PC1.
+Their Pearson correlation rises from
+`r sprintf("%.2f", d1$correlations$pearson_original["projected_area_m2", "cd_raw"])`
+to `r sprintf("%.2f", d1$correlations$pearson["projected_area_m2", "cd_raw"])`
+after logging. For canopy cover, area may be more informative than
+diameter. Stem–branch distance contributes information beyond the leading
+axes. A shared component, a similar distribution or a moderate correlation
+alone never puts traits in the same group.
+
+**Check the calculations.** Every draft includes crown depth alongside
+the heights used to calculate it. Both ratios also share inputs with
+other traits. See `d1$candidates$checks` for the links in each set and
+any remaining strong pairs. Without `derived_from`, TreeArchi can still
+detect linear dependencies on both scales, but a ratio can go undetected.
+
+For a study of tree volume and canopy cover, try Set 2. It also avoids
+the strong DBH and stem–branch radius association in Sets 1 and 3.
+Here we prefer the original measurements to the three calculated traits.
+Edit this choice for your question and repeat Decision 1 with the same setup.
 
 ```{r alternative}
-selected_traits <- c("projected_area_m2", "tree_height_m", "dbh_m",
-                     "branch_len", "sba_degrees")
+selected_traits <- d1$candidates$sets[[2]]
+selected_traits <- setdiff(selected_traits, c("ch_raw", "bar", "dhr"))
 d1_alternative <- run_treearchi_trait_selection(
   setup,
-  traits = selected_traits
+  traits = selected_traits,
+  derived_from = calculations
 )
 ```
 
-The alternative includes `r d1_alternative$n_complete` complete trees,
-compared with `r d1$n_complete` before. When samples change, check which
-trees enter the comparison. Each run has its own output folder.
+This starting set contains `r length(selected_traits)` traits and
+`r d1_alternative$n_complete` complete trees, compared with
+`r d1$n_complete` trees before. Compare tree IDs if the sample changes.
+Each run has its own output folder.
 
 <div class="final">
 <strong>You make the final selection.</strong> Consider what each trait measures,

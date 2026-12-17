@@ -61,7 +61,7 @@ decision1_overview <- function(result) {
   decision1_text(sprintf("The first two components explain %.1f%% of the variation in these traits.",
                          100 * pca$variance$cumulative[2]), .055, .214, 13, ink, TRUE)
   decision1_box(.055, .095, .005, .077, accent)
-  decision1_text("Choose traits using your biological question, measurement quality and the patterns here.\nA strong association may reflect tree size or a shared calculation. No trait was removed.",
+  decision1_text("Review the candidate sets at the end of the report. Choose traits using your biological\nquestion, measurement quality and the patterns here. No trait was removed.",
                  .077, .134, 12, ink)
 }
 
@@ -108,7 +108,12 @@ decision1_pages <- function(result) {
   # With just a few traits, stack two short figures instead of stretching
   # a handful of cells to fill an entire page.
   per_page <- if (length(result$traits) <= 6L) 2L else 1L
-  c(densities, chunks(matrices, per_page), list(list(plots$scree, plots$scores)))
+  candidates <- lapply(chunks(seq_along(result$traits), 24L), function(rows) {
+    p <- plots$candidates
+    p$data <- p$data[rows, , drop = FALSE]
+    list(candidates = p)
+  })
+  c(densities, chunks(matrices, per_page), list(list(plots$scree, plots$scores)), candidates)
 }
 
 write_decision1_report <- function(result) {
@@ -139,6 +144,9 @@ write_decision1_report <- function(result) {
       if (length(sheet) == 2L) {
         print(sheet[[1]], vp = grid::viewport(.5, .715, .92, .41))
         print(sheet[[2]], vp = grid::viewport(.5, .287, .92, .41))
+      } else if (!is.null(sheet$candidates)) {
+        height <- min(.846, .235 + .035 * nrow(sheet[[1]]$data))
+        print(sheet[[1]], vp = grid::viewport(.5, .918 - height / 2, .92, height))
       } else {
         print(sheet[[1]], vp = grid::viewport(.5, .5, .92, .846))
       }

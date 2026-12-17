@@ -128,11 +128,21 @@ traits associated with the same principal components. The compatibility
 colours are guidance only. Consider what each trait measures and whether
 two traits share inputs by definition.
 
-Try a different combination without repeating data setup.
+The last page suggests broad starting sets for general-to-specific modelling.
+Pink groups share a strong PCA association and high pairwise correlations.
+Choose a representative from each group and keep every other biologically
+relevant trait in lilac. Inspect `d1$candidates$checks` for linear dependencies
+and strong pairs in each set. Pass known calculations through `derived_from`
+to flag links that numerical checks can miss.
+
+Edit a draft using your knowledge of the traits, then repeat Decision 1
+with at least two traits and the same setup.
 
 ```r
-selected_traits <- setdiff(setup$traits, "alpha_volume_m3")
-d1_alternative <- run_treearchi_trait_selection(setup, traits = selected_traits)
+selected_traits <- d1$candidates$sets[[1]]
+d1_alternative <- run_treearchi_trait_selection(
+  setup, traits = selected_traits, derived_from = d1$derived_from
+)
 ```
 
 Each run saves the report, four CSV tables and `decision1.rds` in a new
