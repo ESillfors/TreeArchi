@@ -1,152 +1,181 @@
 ---
 title: "Getting Started with TreeArchi"
-output: rmarkdown::html_vignette
+output:
+  rmarkdown::html_vignette:
+    toc: true
 vignette: >
   %\VignetteIndexEntry{Getting Started with TreeArchi}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
 
-## Installation
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
 
-```{r install, eval=FALSE}
+# Synthetic example data: 200 trees with AmazonFACE column names.
+# Not real research data.
+set.seed(1)
+n <- 200
+size  <- rnorm(n)
+crown <- 0.6 * size + 0.8 * rnorm(n)
+angle <- rnorm(n)
+e <- function(s) rnorm(n, 0, s)
+
+example <- data.frame(
+  tls_id            = sprintf("%03d", seq_len(n)),
+  genus             = sample(c("Eschweilera", "Protium", "Licania", "Pouteria"), n, TRUE),
+  dbh_m             = round(exp(-1.6 + 0.45 * size + e(0.10)), 3),
+  tree_height_m     = round(exp(3.0 + 0.25 * size + e(0.12)), 2),
+  tree_vol_m3       = round(exp(-0.5 + 1.2 * size + e(0.15)), 3),
+  projected_area_m2 = round(exp(3.5 + 0.9 * crown + e(0.20)), 1),
+  alpha_volume_m3   = round(exp(5.0 + 0.5 * size + 0.9 * crown + e(0.20)), 1),
+  csh_raw           = round(exp(2.4 + 0.2 * size + 0.4 * angle + e(0.20)), 2),
+  branch_len        = round(exp(4.5 + 0.5 * size + 0.5 * crown + e(0.20)), 1),
+  sba_degrees       = round(50 + 10 * angle + e(8), 1)
+)
+
+data_path <- tempfile(fileext = ".csv")
+out_base  <- tempfile()
+write.csv(example, data_path, row.names = FALSE)
+```
+
+TreeArchi helps you study how tree architectural traits relate to each
+other once tree size is taken into account. The workflow has four steps:
+
+1. **Set up your data** (this guide)
+2. Select traits: distributions, correlations and PCA (coming in a later version)
+3. Fit size-controlled models
+4. Interpret the relationships
+
+## 1. Install
+
+```{r, eval = FALSE}
+install.packages("remotes")
 remotes::install_github(
   "ESillfors/TreeArchi",
   ref = "TreeArchi-v0.2.0",
   build_vignettes = TRUE
 )
-vignette("treearchi-workflow", package = "TreeArchi")
 ```
 
-## Input format
-
-Use one observation per row with unique column names. A single point or comma
-is a decimal separator, including in scientific notation. Omit thousands
-separators. Quote fields containing the delimiter. This synthetic UTF-8 example
-uses commas. Semicolons also work.
-
-```{r input}
+```{r}
 library(TreeArchi)
-data_path <- tempfile(fileext = ".csv")
-out_base <- tempfile()
-traits <- c("sba_degrees", "ba2", "bar", "cdhr", "rvr", "dhr", "sbr", "sbl",
-            "sbd", "clvr_m.2", "branch_len", "csh_raw", "ch_raw", "cd_raw",
-            "projected_area_m2", "alpha_volume_m3", "dbh_m", "tree_height_m",
-            "tree_vol_m3", "AGB_TLS")
-trees <- data.frame(tls_id = c("001", "002", "003"), genus = c("A", "B", "A"))
-for (i in seq_along(traits)) trees[[traits[i]]] <- i * c(0.8, 1, 1.3)
-write.csv(trees, data_path, row.names = FALSE)
 ```
 
-## Manual setup
+## 2. Your data
 
-Choose any trait columns. Unselected columns and identifiers remain text.
-Omit the ID to use row numbers stored separately.
+Use a CSV file with one row per tree and one column per trait. Extra
+columns, such as tree ID, genus or plot, can stay in the file.
 
-```{r manual}
+```{r, echo = FALSE}
+knitr::kable(head(example[, c("tls_id", "genus", "dbh_m", "tree_height_m",
+                              "projected_area_m2", "sba_degrees")], 5))
+```
+
+- Column names must be unique.
+- Decimals can be written with a point or a comma. Do not use thousands separators.
+- Columns can be separated by commas or semicolons.
+
+## 3. Set up your data
+
+Tell TreeArchi which columns are traits, which traits are log-transformed
+and how they are named in figures.
+
+Choose **one** setup method. You can enter the settings manually (Option A),
+choose them interactively (Option B), or use the AmazonFACE preset. Then
+go straight to Section 4.
+
+**Option A: write the settings (recommended).** The settings stay in your
+script, so the analysis can be repeated exactly.
+
+```{r}
 setup <- setup_treearchi_data(
-  data_path, out_base,
+  data_path = data_path,
+  out_base  = out_base,
   traits = c("projected_area_m2", "tree_vol_m3", "tree_height_m",
-             "alpha_volume_m3", "csh_raw", "branch_len"),
+             "alpha_volume_m3", "csh_raw", "branch_len", "sba_degrees"),
   log_vars = c("projected_area_m2", "tree_vol_m3", "tree_height_m",
                "alpha_volume_m3", "csh_raw", "branch_len"),
   labels = c(projected_area_m2 = "Projected crown area (m²)",
-             tree_vol_m3 = "Tree volume (m³)", tree_height_m = "Tree height (m)",
-             alpha_volume_m3 = "Alpha volume (m³)", csh_raw = "Crown start height (m)",
-             branch_len = "Total branch length (m)"),
+             tree_vol_m3       = "Tree volume (m³)",
+             tree_height_m     = "Tree height (m)",
+             alpha_volume_m3   = "Alpha volume (m³)",
+             csh_raw           = "Crown start height (m)",
+             branch_len        = "Total branch length (m)",
+             sba_degrees       = "Stem–branch angle (°)"),
   id_col = "tls_id"
 )
-setup$ids
 ```
 
-## AmazonFACE preset
+**Option B: choose from lists.** TreeArchi asks for the file, the traits,
+the log-transformed traits, the labels and the output folder, and prints
+the matching Option A command for your script.
 
-The catalogue uses precomputed columns. Missing defaults trigger a warning.
-Inspect all labels and log settings below.
-
-```{r preset}
-catalogue <- setup_treearchi_data(data_path, out_base, preset = "amazonface")
-catalogue$trait_summary[, c("trait", "label", "log")]
+```{r, eval = FALSE}
+setup <- select_treearchi_data()
 ```
 
-### Select a subset
+**Why log-transform?** Size traits such as volume, height and crown area
+grow multiplicatively and are right-skewed; on the log scale their
+relationships are closer to linear. Angles and ratios are usually kept on
+their original scale. TreeArchi keeps your data unchanged and only records
+which traits are log-transformed in later analyses.
 
-Explicitly requested columns must exist.
+**Shortcut for AmazonFACE-style data.** If your columns use the AmazonFACE
+names, the preset fills in the traits, labels and log settings. You can
+still choose a subset.
 
-```{r subset}
-selected <- setup_treearchi_data(
+```{r, eval = FALSE}
+setup <- setup_treearchi_data(data_path, out_base, preset = "amazonface")
+
+setup <- setup_treearchi_data(
   data_path, out_base, preset = "amazonface",
   traits = c("dbh_m", "tree_height_m", "tree_vol_m3", "sba_degrees")
 )
 ```
 
-## Interactive selection
+## 4. Check your data
 
-Choose the file, columns, log settings, labels, ID and output folder.
-Save the printed command to repeat the selection.
-
-```{r select, eval=FALSE}
-setup <- select_treearchi_data()
-```
-
-## Labels and transformations
-
-Manual defaults are original names and no logs. Override individual labels
-with a named vector. Explicit NULL disables preset labels or log settings.
-Data stay on the original scale.
-
-```{r override}
-raw <- setup_treearchi_data(data_path, out_base, traits = selected$traits,
-  preset = "amazonface", log_vars = NULL, labels = c(dbh_m = "DBH (m)"))
-```
-
-## Automatic validation
-
-Empty fields, NA, N/A, NaN, NULL, na and n/a count as missing in traits.
-Check missing counts, infinities, constant traits and ranges before modelling.
-Each record must match the header width. IDs must be unique and present.
-
-```{r check}
+```{r}
 setup$n_complete
 setup$trait_summary
 ```
 
-## Output and reproducibility
+Before continuing, check that:
 
-Each run gets its own folder. DATA_CHECK.txt includes the separator and counts.
-trait_summary.csv contains per-trait statistics. Reload the snapshot or replay
-setup.R with the original input to create a fresh run.
+- no trait has many missing values,
+- no trait is constant,
+- the minimum and maximum values are in the expected units (for example,
+  tree height in metres).
 
-```{r replay}
-snapshot <- readRDS(file.path(setup$out_dir, "setup.rds"))
-source(file.path(snapshot$out_dir, "setup.R"), encoding = "UTF-8", local = TRUE)
-```
+TreeArchi stops if a value cannot be read as a number or if a
+log-transformed trait has zero or negative values.
 
-## Basic modelling workflow
+Each setup run creates its own folder in `out_base` with four files:
 
-Existing models read the CSV independently and ignore setup log settings.
-They use `metric_vars_allow` and may shift non-positive values before taking logs.
-Setup rejects these values for log traits and retains incomplete rows.
+| File | Content |
+|---|---|
+| `DATA_CHECK.txt` | what was read and checked |
+| `trait_summary.csv` | missing values and ranges per trait |
+| `setup.R` | the command that repeats this setup |
+| `setup.rds` | the setup object |
 
-Use a suitably sized dataset for modelling. The small example above only
-demonstrates setup.
+## 5. Fit a model
 
-```{r model, eval=FALSE}
-data_path <- "path/to/your/data.csv"
-out_base <- "path/to/output/folder"
+```{r, eval = FALSE}
 res <- run_treearchi_mlr(
   data_path = data_path,
   out_base = out_base,
   response_var = "projected_area_m2",
   forced_var = "tree_vol_m3",
-  predictor_vars = c(
-    "tree_height_m",
-    "alpha_volume_m3",
-    "csh_raw",
-    "branch_len"
-  ),
+  predictor_vars = c("tree_height_m", "alpha_volume_m3", "csh_raw", "branch_len"),
   random_effect_var = "genus",
   id_col = "tls_id",
   analysis_tag = "BASIC_MLR"
 )
 ```
+
+> **Current limitation.** `run_treearchi_mlr()` reads the CSV file itself
+> and uses its own log-transformation rules; it does not yet use the
+> settings from `setup_treearchi_data()`. This will be connected in a later
+> version.
