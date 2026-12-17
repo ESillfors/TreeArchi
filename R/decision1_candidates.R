@@ -21,8 +21,13 @@ decision1_candidates <- function(result, original, x) {
   names(groups) <- sprintf("Group %d", seq_along(groups))
   retained <- setdiff(traits, unlist(groups, use.names = FALSE))
 
-  # Input order gives a reproducible example, without ranking the biology.
-  first <- vapply(groups, function(g) g[1], character(1))
+  # Prefer a representative that can coexist with the other groups and
+  # individual traits. Break ties in input order without ranking the biology.
+  first <- vapply(groups, function(g) {
+    outside <- setdiff(traits, g)
+    conflicts <- vapply(g, function(t) any(result$derived_from[[t]] %in% outside), logical(1))
+    g[which.min(conflicts)]
+  }, character(1))
   sets <- list(traits[traits %in% c(retained, first)])
   weakest <- function(m) min(abs(m[upper.tri(m)]))
   evidence <- data.frame(trait = traits, group = NA_character_, pc = colnames(pc)[peak],
@@ -35,13 +40,36 @@ decision1_candidates <- function(result, original, x) {
     evidence$group[rows] <- name
     evidence$min_abs_r_original[rows] <- weakest(result$correlations$pearson_original[g, g])
     evidence$min_abs_r[rows] <- weakest(r[g, g])
-    for (alternative in g[-1]) {
-      chosen <- c(setdiff(sets[[1]], g[1]), alternative)
+    for (alternative in setdiff(g, first[[name]])) {
+      chosen <- c(setdiff(sets[[1]], first[[name]]), alternative)
       sets[[length(sets) + 1L]] <- traits[traits %in% chosen]
     }
   }
+  # Resolve each draft separately. A substitution can remove a conflict
+  # or introduce one even when the pairwise correlation is weak.
+  drafts <- sets
+  if (length(result$derived_from)) {
+    sets <- lapply(drafts, function(s) {
+      for (trait in intersect(names(result$derived_from), s)) {
+        if (any(result$derived_from[[trait]] %in% s)) s <- setdiff(s, trait)
+      }
+      s
+    })
+    # A swap that only loses a representative offers no new alternative.
+    subsets <- vapply(sets, function(s) {
+      larger <- sets[lengths(sets) > length(s)]
+      any(vapply(larger, function(other) all(s %in% other), logical(1)))
+    }, logical(1))
+    keep <- !duplicated(sets) & !subsets
+    drafts <- drafts[keep]
+    sets <- sets[keep]
+    retained <- Reduce(intersect, sets, init = retained)
+  }
   names(sets) <- sprintf("Set %d", seq_along(sets))
   checks <- decision1_candidate_checks(sets, result, original, x)
+  checks$set_aside <- vapply(seq_along(sets), function(i) {
+    paste(setdiff(drafts[[i]], sets[[i]]), collapse = ", ")
+  }, character(1))
   list(groups = groups, retained = retained, sets = sets, checks = checks,
        evidence = evidence, min_pc = min_pc, min_pair = min_pair)
 }

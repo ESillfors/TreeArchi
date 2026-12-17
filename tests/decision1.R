@@ -66,23 +66,25 @@ stopifnot(identical(p$scores$id, setup$ids[rows]),
 strongest <- max.col(abs(p$trait_correlations[p$trait_order, active]), ties.method = "first")
 stopifnot(setequal(p$trait_order, result$traits), !is.unsorted(strongest))
 
-# Changing one representative changes only the relevant dependency flags.
+# Area stays in the analysis, but both sets use its inputs in preference.
 cand <- result$candidates
 stopifnot(identical(cand$groups[[1]], c("crown width", "span")),
-          identical(cand$retained, c("height", "area")),
-          identical(cand$sets[[1]], c("height", "crown width", "area")),
-          identical(cand$sets[[2]], c("height", "span", "area")),
+          identical(cand$retained, "height"),
+          identical(cand$sets[[1]], c("height", "crown width")),
+          identical(cand$sets[[2]], c("height", "span")),
           identical(cand$checks$set, names(cand$sets)),
-          identical(cand$checks$dependencies,
-                    c("area uses height, area uses crown width", "area uses height")),
+          identical(cand$checks$dependencies, c("", "")),
+          identical(cand$checks$set_aside, c("area", "area")),
+          identical(result$plots$candidates$data$choice[4], "Set aside"),
           identical(cand$evidence$n, as.numeric(colSums(is.finite(as.matrix(setup$data[setup$traits]))))),
           identical(cand$evidence$scale, c("log", rep("original", 3))))
 
 # Changing the subset restores rows and preserves both the setup and the previous run.
 pick <- c("crown width", "height")
 restored <- readRDS(file.path(setup$out_dir, "setup.rds"))
+restored$derived_from <- dependencies
 again <- run_treearchi_trait_selection(restored, traits = pick, group_by = "plot",
-                                        derived_from = dependencies, show_pcs = 1L)
+                                        show_pcs = 1L)
 grouped <- again$distributions
 g <- grouped[grouped$trait == "height" & grouped$scale == "original", ]
 stopifnot(identical(again$traits, pick), identical(again$labels, setup$labels[pick]),
@@ -92,19 +94,23 @@ stopifnot(identical(again$traits, pick), identical(again$labels, setup$labels[pi
           identical(again$pca$displayed, "PC1"), ncol(again$pca$trait_correlations) == 2,
           !any(again$correlations$derived), setequal(g$group, c("A", "B", "Missing")),
           g$n[g$group == "Missing"] == 2, g$missing[g$group == "B"] == 1,
-          identical(restored, setup), result$out_dir != again$out_dir)
+          identical(again$derived_from, dependencies),
+          identical(restored[names(setup)], setup), result$out_dir != again$out_dir)
 
 # The earlier entry point still returns Spearman and the same numerical PCA.
 legacy <- run_treearchi_decision1(setup)
 stopifnot(isTRUE(all.equal(legacy$correlations$spearman, cor(x, method = "spearman"))),
           identical(legacy$correlations$pearson, r$pearson), identical(legacy$pca, p),
-          identical(legacy$candidates$sets, cand$sets),
+          all(vapply(legacy$candidates$sets, function(s) "area" %in% s, logical(1))),
           all(is.na(legacy$candidates$checks$dependencies)),
           "spearman" %in% names(legacy$plots), legacy$out_dir != result$out_dir)
 files <- c("Decision_1.pdf", "decision1.rds", "distributions.csv", "correlations.csv",
            "pca_traits.csv", "pca_scores.csv")
 for (run in list(result, again, legacy)) {
   snapshot <- readRDS(file.path(run$out_dir, "decision1.rds"))
+  sections <- vapply(TreeArchi:::decision1_pages(run), function(p) p$section, character(1))
+  stopifnot(identical(sections, c("trait_pc", "correlations", "compatibility",
+                                  "distributions", "candidates")))
   stopifnot(dirname(run$out_dir) == setup$out_base,
             setequal(list.files(run$out_dir), files),
             all(file.size(file.path(run$out_dir, files)) > 0),

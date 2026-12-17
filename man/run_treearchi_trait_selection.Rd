@@ -10,8 +10,8 @@ run_treearchi_trait_selection(
   traits = setup$traits,
   group_by = NULL,
   spearman = FALSE,
-  derived_from = NULL,
-  show_pcs = 6L
+  derived_from = setup[["derived_from"]],
+  show_pcs = NULL
 )
 
 run_treearchi_decision1(
@@ -19,8 +19,8 @@ run_treearchi_decision1(
   traits = setup$traits,
   group_by = NULL,
   spearman = TRUE,
-  derived_from = NULL,
-  show_pcs = 6L
+  derived_from = setup[["derived_from"]],
+  show_pcs = NULL
 )
 }
 \arguments{
@@ -40,10 +40,13 @@ correlations, PCA or the observations used for either analysis.}
 
 \item{derived_from}{Optional named list of known calculations, for example
 \code{list(dhr = c("dbh_m", "tree_height_m"))}. Names and inputs must be
-columns of the setup data. Only pairs present in this run are marked.}
+columns of the setup data. If omitted, use \code{setup$derived_from} when
+present. Only pairs present in this run are marked.}
 
-\item{show_pcs}{Positive integer giving the maximum number of components
-to display in the trait-PC heatmap. All scores and loadings are saved.}
+\item{show_pcs}{By default, show the first eight available components
+and any more needed to explain at least 80 percent of the variance.
+Supply a positive integer to override the display count. All scores
+and loadings are saved.}
 }
 \value{
 Invisibly, a list with \code{traits}, \code{labels}, \code{log_vars}, \code{settings},
@@ -59,7 +62,7 @@ optional \code{spearman}, \code{compatibility} and \code{derived} matrices and t
 \code{variance} (eigenvalues, proportions and cumulative proportions),
 \code{loadings}, \code{scores} with observation IDs, \code{center} and \code{scale}.
 \item \code{candidates} contains \code{groups} of possible substitutes, \code{retained}
-individual traits, editable character vectors in \code{sets}, one row of
+individual traits common to all sets, editable vectors in \code{sets}, one row of
 \code{checks} per set, per-trait \code{evidence} and the \code{min_pc} and \code{min_pair}
 thresholds. Evidence includes the finite count for each distribution,
 the strongest component and its correlation, and the weakest absolute
@@ -67,7 +70,9 @@ within-group Pearson correlation on each scale. These suggestions
 are also saved in decision1.rds.
 \item \code{plots} contains \code{candidates}, \code{distributions}, \code{pearson_original}, \code{correlations}
 (after transformations), \code{compatibility}, optional \code{spearman},
-\code{trait_pc}, \code{scree}, \code{scores} and the legacy \code{loadings} plot.
+\code{trait_pc}, \code{scree}, \code{scores} and the legacy \code{loadings} plot. The
+original Pearson, Spearman, scree, score and loading plots are
+supplementary and remain available here outside the PDF workflow.
 }
 }
 \description{
@@ -119,9 +124,13 @@ on the component. Complete linkage groups the strongest supported pairs
 first and requires every pair in a group to qualify. These cutoffs are
 screening heuristics. Size or a shared calculation can also explain overlap.
 
-Set 1 combines the first trait in each group (in input order, without
-biological ranking) with every ungrouped trait. Each further set changes
-one representative. With no groups, the only set contains all traits.
+Start with all ungrouped traits and the first trait in each group
+without declared inputs outside that group, using input order to break
+ties or if every choice has such inputs. Each alternative swaps
+one representative. In each draft, a calculated trait is set aside if
+any declared input is included. Duplicate drafts and strict subsets
+of other drafts are omitted. See \code{checks$set_aside} for these calculated
+traits. These choices affect only the editable suggestions.
 Consider the distribution, response to transformation, measurement quality
 and biological relevance of each choice. Edit a set before reusing it as
 \code{traits} and supply the same \code{derived_from} list. A rerun needs at least
@@ -134,7 +143,7 @@ no declared links in that set and \code{NA} means no definitions supplied.
 on the common sample after centering and scaling (QR tolerance 1e-10).
 These are \code{NA} with as many or more traits than trees. Rank checks cannot
 rule out nonlinear or undeclared calculations. \code{strong_pairs} lists any
-remaining Avoid pairs for separate review. Flags never remove a trait.
+remaining Avoid pairs for separate review. Numerical warnings are advisory.
 
 Each call creates a new \verb{01_decision1_*} folder under \code{setup$out_base}.
 It contains Decision_1.pdf, decision1.rds (results and settings without

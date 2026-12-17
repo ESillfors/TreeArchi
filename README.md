@@ -122,18 +122,19 @@ setup above and explore all its traits together.
 d1 <- run_treearchi_trait_selection(setup)
 ```
 
-Open `Decision_1.pdf` in `d1$out_dir`. Compare the original and logged
-densities, check how Pearson correlations change with scale and look for
-traits associated with the same principal components. The compatibility
-colours are guidance only. Consider what each trait measures and whether
-two traits share inputs by definition.
+Open `Decision_1.pdf` in `d1$out_dir`. Start with the PCA heatmap, then
+review the correlation and compatibility matrices and compare the original
+and logged densities. The heatmap shows the first eight available components
+and more if needed to reach 80% cumulative explained variance.
 
 The last page suggests broad starting sets for general-to-specific modelling.
 Pink groups share a strong PCA association and high pairwise correlations.
 Choose a representative from each group and keep every other biologically
 relevant trait in lilac. Inspect `d1$candidates$checks` for linear dependencies
-and strong pairs in each set. Pass known calculations through `derived_from`
-to flag links that numerical checks can miss.
+and strong pairs in each set. Supply known calculations via `derived_from`
+or store them in `setup$derived_from` before the run. Each suggestion sets
+aside calculated traits when a declared input is present. The full analysis
+is unchanged. Supplementary figures remain available in `d1$plots`.
 
 Edit a draft using your knowledge of the traits, then repeat Decision 1
 with at least two traits and the same setup.

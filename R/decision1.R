@@ -16,9 +16,12 @@
 #'   `run_treearchi_decision1()` retains its previous default of including them.
 #' @param derived_from Optional named list of known calculations, for example
 #'   `list(dhr = c("dbh_m", "tree_height_m"))`. Names and inputs must be
-#'   columns of the setup data. Only pairs present in this run are marked.
-#' @param show_pcs Positive integer giving the maximum number of components
-#'   to display in the trait-PC heatmap. All scores and loadings are saved.
+#'   columns of the setup data. If omitted, use `setup$derived_from` when
+#'   present. Only pairs present in this run are marked.
+#' @param show_pcs By default, show the first eight available components
+#'   and any more needed to explain at least 80 percent of the variance.
+#'   Supply a positive integer to override the display count. All scores
+#'   and loadings are saved.
 #'
 #' @details
 #' To compare a different subset, reuse the same setup. For example:
@@ -63,9 +66,13 @@
 #' first and requires every pair in a group to qualify. These cutoffs are
 #' screening heuristics. Size or a shared calculation can also explain overlap.
 #'
-#' Set 1 combines the first trait in each group (in input order, without
-#' biological ranking) with every ungrouped trait. Each further set changes
-#' one representative. With no groups, the only set contains all traits.
+#' Start with all ungrouped traits and the first trait in each group
+#' without declared inputs outside that group, using input order to break
+#' ties or if every choice has such inputs. Each alternative swaps
+#' one representative. In each draft, a calculated trait is set aside if
+#' any declared input is included. Duplicate drafts and strict subsets
+#' of other drafts are omitted. See `checks$set_aside` for these calculated
+#' traits. These choices affect only the editable suggestions.
 #' Consider the distribution, response to transformation, measurement quality
 #' and biological relevance of each choice. Edit a set before reusing it as
 #' `traits` and supply the same `derived_from` list. A rerun needs at least
@@ -78,7 +85,7 @@
 #' on the common sample after centering and scaling (QR tolerance 1e-10).
 #' These are `NA` with as many or more traits than trees. Rank checks cannot
 #' rule out nonlinear or undeclared calculations. `strong_pairs` lists any
-#' remaining Avoid pairs for separate review. Flags never remove a trait.
+#' remaining Avoid pairs for separate review. Numerical warnings are advisory.
 #'
 #' Each call creates a new `01_decision1_*` folder under `setup$out_base`.
 #' It contains Decision_1.pdf, decision1.rds (results and settings without
@@ -97,7 +104,7 @@
 #'     `variance` (eigenvalues, proportions and cumulative proportions),
 #'     `loadings`, `scores` with observation IDs, `center` and `scale`.
 #'   * `candidates` contains `groups` of possible substitutes, `retained`
-#'     individual traits, editable character vectors in `sets`, one row of
+#'     individual traits common to all sets, editable vectors in `sets`, one row of
 #'     `checks` per set, per-trait `evidence` and the `min_pc` and `min_pair`
 #'     thresholds. Evidence includes the finite count for each distribution,
 #'     the strongest component and its correlation, and the weakest absolute
@@ -105,7 +112,9 @@
 #'     are also saved in decision1.rds.
 #'   * `plots` contains `candidates`, `distributions`, `pearson_original`, `correlations`
 #'     (after transformations), `compatibility`, optional `spearman`,
-#'     `trait_pc`, `scree`, `scores` and the legacy `loadings` plot.
+#'     `trait_pc`, `scree`, `scores` and the legacy `loadings` plot. The
+#'     original Pearson, Spearman, scree, score and loading plots are
+#'     supplementary and remain available here outside the PDF workflow.
 #' @examples
 #' path <- tempfile(fileext = ".csv")
 #' writeLines(c("dbh_m,tree_height_m,tree_vol_m3", "0.2,15,0.3",
@@ -119,8 +128,8 @@
 #' selected_traits <- d1$candidates$sets[[1]]
 #' @export
 run_treearchi_trait_selection <- function(setup, traits = setup$traits, group_by = NULL,
-                                          spearman = FALSE, derived_from = NULL,
-                                          show_pcs = 6L) {
+                                          spearman = FALSE, derived_from = setup[["derived_from"]],
+                                          show_pcs = NULL) {
   if (!is.list(setup) || !is.data.frame(setup$data) ||
       !all(c("traits", "log_vars", "labels", "ids", "out_base") %in% names(setup)) ||
       length(setup$ids) != nrow(setup$data)) {
@@ -135,8 +144,8 @@ run_treearchi_trait_selection <- function(setup, traits = setup$traits, group_by
   if (!is.logical(spearman) || length(spearman) != 1L || is.na(spearman)) {
     stop("Set spearman to TRUE or FALSE.")
   }
-  if (!is.numeric(show_pcs) || length(show_pcs) != 1L || !is.finite(show_pcs) ||
-      show_pcs < 1 || show_pcs != floor(show_pcs)) {
+  if (!is.null(show_pcs) && (!is.numeric(show_pcs) || length(show_pcs) != 1L ||
+      !is.finite(show_pcs) || show_pcs < 1 || show_pcs != floor(show_pcs))) {
     stop("Set show_pcs to a positive integer.")
   }
   groups <- decision1_groups(setup$data, group_by)
@@ -171,7 +180,7 @@ run_treearchi_trait_selection <- function(setup, traits = setup$traits, group_by
   correlations <- decision1_correlations(original[keep, , drop = FALSE], complete,
                                          spearman, derived)
   pca <- decision1_pca(complete, setup$ids[keep], show_pcs)
-  settings <- list(spearman = spearman, show_pcs = show_pcs, thresholds = decision1_thresholds,
+  settings <- list(spearman = spearman, show_pcs = length(pca$displayed), thresholds = decision1_thresholds,
                    log_base = "natural", center = TRUE, scale = TRUE)
   result <- list(traits = traits, labels = labels, log_vars = logs, settings = settings,
                  group_by = group_by, groups = groups, derived_from = derived_from,
@@ -190,7 +199,8 @@ run_treearchi_trait_selection <- function(setup, traits = setup$traits, group_by
 #' @rdname run_treearchi_trait_selection
 #' @export
 run_treearchi_decision1 <- function(setup, traits = setup$traits, group_by = NULL,
-                                    spearman = TRUE, derived_from = NULL, show_pcs = 6L) {
+                                    spearman = TRUE, derived_from = setup[["derived_from"]],
+                                    show_pcs = NULL) {
   run_treearchi_trait_selection(setup, traits, group_by, spearman, derived_from, show_pcs)
 }
 
@@ -282,7 +292,7 @@ decision1_correlations <- function(original, x, spearman, links) {
        compatibility = compatibility, derived = derived, pairs = pairs)
 }
 
-decision1_pca <- function(x, ids, show_pcs) {
+decision1_pca <- function(x, ids, show_pcs = NULL) {
   fit <- stats::prcomp(x, center = TRUE, scale. = TRUE)
   # Orient each axis consistently for the scores, loadings and correlations.
   flip <- apply(fit$rotation, 2, function(v) sign(v[which.max(abs(v))]))
@@ -299,6 +309,9 @@ decision1_pca <- function(x, ids, show_pcs) {
   r_pc <- pmax(pmin(r_pc, 1), -1) # Roundoff at perfect correlation.
   active <- proportion > .Machine$double.eps
   r_pc[, !active] <- NA_real_
+  if (is.null(show_pcs)) {
+    show_pcs <- max(8L, which(variance$cumulative >= 0.8 - 1e-14)[1L])
+  }
   displayed <- pcs[seq_len(min(show_pcs, sum(active)))]
   strength <- abs(r_pc[, displayed, drop = FALSE])
   strongest <- max.col(strength, ties.method = "first")

@@ -1,10 +1,11 @@
 library(TreeArchi)
 
 # Exercise the numerical screen without opening a graphics device.
-screen <- function(original, x = original, pcs = 1L) {
+screen <- function(original, x = original, pcs = 1L, derived_from = NULL) {
   traits <- colnames(x)
-  links <- TreeArchi:::decision1_dependencies(NULL, traits, traits)
+  links <- TreeArchi:::decision1_dependencies(derived_from, traits, traits)
   result <- list(traits = traits, included = rep(TRUE, nrow(x)),
+                 derived_from = derived_from,
                  correlations = TreeArchi:::decision1_correlations(original, x, FALSE, links),
                  pca = TreeArchi:::decision1_pca(x, seq_len(nrow(x)), pcs))
   TreeArchi:::decision1_candidates(result, original, x)
@@ -26,6 +27,23 @@ stopifnot(identical(s, screen(x, pcs = ncol(x))),
                                          c("a", "c", "e", "f", "g"))),
           identical(s$checks$strong_pairs, c("a / c", "", "a / c")),
           all(s$checks$n_traits == 5L), !any(s$checks$linear_analysis))
+
+# A calculation can become eligible again when its input is swapped out.
+declared <- screen(x, derived_from = list(g = "a", c = "d"))
+stopifnot(length(declared$sets) == 3L, all(declared$checks$dependencies == ""),
+          identical(declared$checks$set_aside, c("c, g", "c", "g")),
+          "g" %in% declared$sets[[2]], "c" %in% declared$sets[[3]])
+blocked <- screen(x, derived_from = list(a = "g"))
+stopifnot(all(blocked$checks$dependencies == ""), length(blocked$sets) == 2L,
+          all(vapply(blocked$sets, function(s) "b" %in% s, logical(1))))
+
+# Default display includes eight PCs, extending to 80 percent when necessary.
+display <- function(x) TreeArchi:::decision1_pca(x, seq_len(nrow(x)))$displayed
+stopifnot(identical(display(u[, 1:5]), paste0("PC", 1:5)),
+          identical(display(u[, 1:9]), paste0("PC", 1:8)),
+          identical(display(u[, 1:10]), paste0("PC", 1:8)),
+          identical(display(u), paste0("PC", 1:9)),
+          identical(display(cbind(u, u)), paste0("PC", 1:9)))
 
 # A strong pair alone cannot create a group. Symmetric directions leave
 # the first two axes orthogonal, with a different peak for each trait.

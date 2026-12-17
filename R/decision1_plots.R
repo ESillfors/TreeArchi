@@ -1,6 +1,6 @@
 # Shared styling for the density panels, correlation matrices and PCA figures.
 treearchi_cor_palette <- function() {
-  list(neg = "#6A7FDB", mid = "#F7F4F8", pos = "#C86B98",
+  list(neg = "#A899D3", mid = "#F7F4F8", pos = "#C86B98",
        ink = "#243041", muted = "#526174", border = "#D9DFE9",
        compatibility = c(Free = "#EEF2F7", Judgment = "#F3B6DC", Avoid = "#9C1F7A"))
 }
@@ -40,6 +40,7 @@ decision1_density_plot <- function(result, original, x, groups, labels) {
   # Pair each metric trait with its transformed copy, then show raw-only traits.
   logs <- result$log_vars
   panels <- c(rep(logs, each = 2L), setdiff(result$traits, logs))
+  columns <- if (length(panels) >= 8L) 4L else 2L
   logged <- duplicated(panels)
   grouped <- !is.null(result$group_by)
   data <- do.call(rbind, lapply(seq_along(panels), function(i) {
@@ -47,8 +48,10 @@ decision1_density_plot <- function(result, original, x, groups, labels) {
     value <- if (logged[i]) x[, trait] else original[, trait]
     ok <- is.finite(value)
     key <- if (grouped) groups[ok] else if (logged[i]) "Natural log" else "Original"
+    title <- paste0(if (logged[i]) "ln " else "", labels[[trait]])
+    title <- stringr::str_wrap(title, width = if (columns == 4L) 29 else 52)
     data.frame(panel = i, value = value[ok], key = key,
-               label = paste0(if (logged[i]) "ln " else "", labels[[trait]], "   /   n = ", sum(ok)))
+               label = paste0(title, "\nn = ", sum(ok)))
   }))
   headers <- unique(data[c("panel", "label")])
   data$panel <- factor(data$panel, levels = headers$panel, labels = make.unique(headers$label))
@@ -57,9 +60,9 @@ decision1_density_plot <- function(result, original, x, groups, labels) {
   colours <- if (grouped) {
     keys <- unique(groups)
     stats::setNames(grDevices::hcl.colors(length(keys), palette = "Dark 3"), keys)
-  } else c(Original = "#4868B4", "Natural log" = "#AC417E")
+  } else c(Original = "#7257A0", "Natural log" = "#AC417E")
   data$key <- factor(data$key, levels = names(colours))
-  info <- "Each panel uses the available observations for that trait. Dashed lines mark medians."
+  info <- "Explore trait distributions and the effects of transformations."
   if (any(!data$curve)) info <- paste(info, "\nGroups without variation have a median line only.")
   ggplot2::ggplot(data, ggplot2::aes(x = .data$value, colour = .data$key, fill = .data$key)) +
     ggplot2::geom_density(data = function(d) d[d$curve, ], alpha = 0.18,
@@ -69,19 +72,20 @@ decision1_density_plot <- function(result, original, x, groups, labels) {
       ggplot2::aes(xintercept = .data$median, colour = .data$key),
       linewidth = 0.55, linetype = "dashed", alpha = 0.85, show.legend = FALSE
     ) +
-    ggplot2::facet_wrap(ggplot2::vars(.data$panel), scales = "free", ncol = 2) +
+    ggplot2::facet_wrap(ggplot2::vars(.data$panel), scales = "free", ncol = columns) +
     ggplot2::scale_colour_manual(values = colours, name = result$group_by) +
     ggplot2::scale_fill_manual(values = colours, name = result$group_by,
                                limits = function(x) intersect(names(colours), x)) +
     ggplot2::scale_y_continuous(expand = ggplot2::expansion(mult = c(0, 0.09)),
                                 breaks = function(l) pretty(l, n = 3)) +
-    ggplot2::labs(x = NULL, y = "Density", title = "Trait distributions", subtitle = info) +
+    ggplot2::labs(x = NULL, y = "Density", title = "Distributions", subtitle = info,
+                  caption = "Dashed lines mark medians. Each panel uses all finite values for that trait.") +
     treearchi_heatmap_theme() +
     ggplot2::theme(
-      strip.text = ggplot2::element_text(face = "bold", colour = "#26344B", hjust = 0, size = 11),
+      strip.text = ggplot2::element_text(face = "bold", colour = "#26344B", hjust = 0, size = 9.5),
       panel.grid.major.y = ggplot2::element_line(colour = "#E7EAF1", linewidth = 0.35),
-      panel.spacing = grid::unit(13, "pt"),
-      axis.text = ggplot2::element_text(size = 9.5)
+      panel.spacing = grid::unit(10, "pt"),
+      axis.text = ggplot2::element_text(size = 8.5)
     )
 }
 
@@ -147,7 +151,12 @@ decision1_plots <- function(result, original, x, groups) {
     distributions = decision1_density_plot(result, original, x, groups, labels),
     pearson_original = pearson(r$pearson_original, labels, "Pearson correlations on the original scale",
                               "Values are in their original units."),
-    correlations = pearson(r$pearson, analysis, "Pearson correlations on the analysis scale", scale),
+    correlations = decision1_matrix_plot(
+      r$pearson, analysis, analysis, "Correlations",
+      "Identify overlapping information and mathematical dependencies between traits.",
+      triangle = TRUE, derived = r$derived,
+      caption = paste("Pearson correlations on the analysis scale.", scale)
+    ),
     compatibility = decision1_matrix_plot(
       r$pearson, analysis, analysis, "Trait compatibility",
       paste("Absolute Pearson correlation on the analysis scale.", count),
@@ -168,9 +177,9 @@ decision1_plots <- function(result, original, x, groups) {
   plots$trait_pc <- decision1_matrix_plot(
     pca$trait_correlations[ord, pcs, drop = FALSE], analysis[ord],
     sprintf("%s\n%.1f%%", pcs, pct[seq_along(pcs)]),
-    "Trait correlations with principal components",
-    paste("The percentage above each column is the variance explained.", scale),
-    caption = "Rows are ordered by the strongest absolute correlation with the displayed components."
+    "PCA", "Identify traits representing shared and distinct dimensions of tree architecture.",
+    caption = sprintf("Trait-PC correlations. Displayed components explain %.1f%% of the variance. %s",
+                      100 * v$cumulative[length(pcs)], scale)
   )
   # Keep the original rotation plot accessible for scripts using the earlier API.
   plots$loadings <- decision1_matrix_plot(
@@ -196,7 +205,7 @@ decision1_plots <- function(result, original, x, groups) {
   plots$scores <- ggplot2::ggplot(pca$scores, ggplot2::aes(x = .data$PC1, y = .data$PC2)) +
     ggplot2::geom_hline(yintercept = 0, colour = "#CBD5E1") +
     ggplot2::geom_vline(xintercept = 0, colour = "#CBD5E1") +
-    ggplot2::geom_point(colour = "#405DA7", alpha = 0.68, size = 2.4) +
+    ggplot2::geom_point(colour = "#705498", alpha = 0.68, size = 2.4) +
     ggplot2::labs(title = "Individual tree scores", x = axes[1], y = axes[2],
                   subtitle = sprintf("Each point represents one of %d trees. Match scores to tree IDs in pca_scores.csv.",
                                      result$n_complete)) +
@@ -214,10 +223,10 @@ decision1_candidate_plot <- function(result) {
   cand <- result$candidates
   checks <- cand$checks
   d <- cand$evidence
-  d <- d[match(c(unlist(cand$groups, use.names = FALSE), cand$retained), d$trait), ]
+  leading <- c(unlist(cand$groups, use.names = FALSE), cand$retained)
+  d <- d[match(union(leading, d$trait), d$trait), ]
   grouped <- !is.na(d$group)
-  d$choice <- ifelse(grouped, d$group, "Keep")
-  d$tone <- ifelse(grouped, "#8B2364", "#664B97")
+  d$choice <- ifelse(grouped, d$group, "Individual")
   d$label <- decision1_labels(result)[d$trait]
   d$label <- stringr::str_trunc(ifelse(nchar(d$label) > 33, d$trait, d$label), 33)
   calculated <- d$trait %in% names(result$derived_from)
@@ -225,49 +234,48 @@ decision1_candidate_plot <- function(result) {
   d$sample <- sprintf("%s (%d)", ifelse(d$scale == "log", "log", "raw"), d$n)
   d$axis <- sprintf("%s   %+.2f", d$pc, d$r_pc)
   d$pair <- ifelse(grouped, sprintf("%.2f / %.2f", d$min_abs_r_original, d$min_abs_r), "")
+  total <- length(cand$sets)
   d$sets <- "All"
-  for (i in which(grouped)) {
+  for (i in seq_len(nrow(d))) {
     ids <- which(vapply(cand$sets, function(s) d$trait[i] %in% s, logical(1)))
-    # Set 1's representative stays in all but its own group's swaps.
-    others <- setdiff(seq_along(cand$sets), ids)
-    d$sets[i] <- if (length(ids) <= 3L) paste(ids, collapse = ", ") else
-      if (length(others) <= 2L) paste("Except", paste(others, collapse = ", ")) else
-        paste(length(ids), "sets")
+    if (length(ids) == total) next
+    if (!length(ids)) {
+      d$choice[i] <- "Set aside"
+      d$sets[i] <- "-"
+    } else {
+      others <- setdiff(seq_along(cand$sets), ids)
+      d$sets[i] <- if (length(ids) <= 3L) paste(ids, collapse = ", ") else
+        if (length(others) <= 2L) paste("Except", paste(others, collapse = ", ")) else
+          paste(length(ids), "sets")
+    }
   }
+  d$kind <- ifelse(d$choice == "Set aside", "aside", ifelse(grouped, "group", "individual"))
+  d$tone <- c(group = "#8B2364", individual = "#664B97", aside = "#526174")[d$kind]
   d$trait <- factor(d$trait, levels = rev(d$trait))
-  total <- nrow(checks)
-  subtitle <- if (any(grouped)) {
-    sprintf("Choose one representative per pink group. Keep the biologically relevant traits in lilac.\n%d editable sets with %d %s each. Set 1 uses input order. Each alternative changes one representative.",
-            total, checks$n_traits[1], if (checks$n_traits[1] == 1L) "trait" else "traits")
-  } else {
-    "No group meets both criteria. Start with all biologically relevant traits and check their definitions."
-  }
+  subtitle <- if (total == 1L) "One editable starting set." else
+    sprintf("%d editable starting sets. Pink groups show alternatives. Lilac rows show individual traits.", total)
   flag <- function(x) {
     if (all(x)) return(if (total == 1L) "Set 1" else "all sets")
     if (!any(x)) return("none")
     if (sum(x) > 5L) return(sprintf("%d of %d sets", sum(x), total))
     paste(if (sum(x) == 1L) "Set" else "Sets", paste(which(x), collapse = ", "))
   }
-  links <- if (is.null(result$derived_from)) "definitions not supplied" else
-    flag(nzchar(checks$dependencies))
-  linear <- if (anyNA(checks$linear_original)) "too few trees to assess" else
-    flag(checks$linear_original | checks$linear_analysis)
-  caption <- paste0(
-    sprintf("Groups share a strongest PC (|r| >= %.2f). Every pair must also have |r| >= %.2f on the analysis scale.",
-            cand$min_pc, cand$min_pair),
-    "\nMin. |r| shows the weakest Pearson link on each scale (original / analysis). Counts are finite values per trait.",
-    "\n", if (any(calculated)) "* Calculated trait.    ", "Declared links: ", links,
-    ".    Linear dependence on either scale: ", linear, ".",
-    "\nRemaining strong pairs: ", flag(nzchar(checks$strong_pairs)),
-    ".    Review individual links and pairs in candidates$checks."
-  )
+  note <- if (any(calculated)) "* Calculated traits are set aside when a declared input is included." else
+    if (is.null(result$derived_from)) "No calculations declared." else "No calculated traits in this run."
+  linear <- checks$linear_original | checks$linear_analysis
+  caption <- paste0("Min. |r| compares the weakest group correlation on the original and analysis scales.\n",
+                    note, if (any(nzchar(checks$strong_pairs)))
+                      paste0("    Review strong pairs in ", flag(nzchar(checks$strong_pairs)), "."),
+                    if (any(linear, na.rm = TRUE)) paste0("\nReview linear dependencies in ", flag(linear %in% TRUE), "."),
+                    if (anyNA(linear)) "\nToo few trees to check linear dependence in some sets.")
+  fills <- c(group = "#F3B6DC", individual = "#D9CCF0", aside = "#E3E6EF")
   pal <- treearchi_cor_palette()
   ggplot2::ggplot(d, ggplot2::aes(y = .data$trait)) +
-    ggplot2::geom_tile(ggplot2::aes(x = 50, fill = .data$choice == "Keep"),
+    ggplot2::geom_tile(ggplot2::aes(x = 50, fill = .data$kind),
                        width = 100, height = .93, alpha = .3) +
-    ggplot2::geom_tile(ggplot2::aes(x = 6.7, fill = .data$choice == "Keep"),
+    ggplot2::geom_tile(ggplot2::aes(x = 6.7, fill = .data$kind),
                        width = 13.4, height = .93) +
-    ggplot2::scale_fill_manual(values = c("TRUE" = "#D9CCF0", "FALSE" = "#F3B6DC"), guide = "none") +
+    ggplot2::scale_fill_manual(values = fills, guide = "none") +
     ggplot2::geom_text(ggplot2::aes(label = .data$choice, colour = .data$tone),
                        x = 6.7, fontface = "bold", size = 4) +
     ggplot2::scale_colour_identity() +

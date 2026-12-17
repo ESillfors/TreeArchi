@@ -44,34 +44,29 @@ body th, body td { padding: 9px 14px; border: none; border-bottom: 1px solid #E5
 body th { background: #F1F4F9; color: #233451; font-weight: 600; }
 th small { display: block; font-size: 12px; color: #526174; font-weight: normal; }
 body table tr:nth-child(even) { background: #F9FAFC; }
-.table-wrap, .figure-panel, .candidates { overflow-x: auto; }
-.overview { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 26px 0 20px; }
-.overview a { display: block; padding: 16px 18px; font-size: 15.5px; line-height: 1.5;
-  background: #F4F6FA; border-top: 3px solid var(--tone); text-decoration: none; color: #273549; }
-.overview strong { display: block; font-size: 18px; margin-bottom: 6px; color: var(--tone); }
-.overview a:hover { background: #EDEFF7; }
+.table-wrap, .figure-panel { overflow-x: auto; }
 .views { display: flex; gap: 5px; flex-wrap: wrap; margin: 14px 0 18px; }
 .views input { position: absolute; width: 1px; opacity: 0; }
-.views label { font-size: 14px; line-height: 1.4; font-weight: 600; background: #EEF2F7;
+.views label { font-size: 14px; line-height: 1.4; font-weight: 600; background: #EFEAF7;
   color: #354363; padding: 9px 15px; cursor: pointer; border-radius: 4px; }
-.views input:checked + label { background: #354363; color: white; }
+.views input:checked + label { background: #664B97; color: white; }
 .views input:focus-visible + label { outline: 3px solid #C86B98; }
-.figure-panel { display: none; order: 1; width: 100%; padding: 8px 0; }
+.figure-panel { order: 1; width: 100%; padding: 8px 0; }
+.views > .figure-panel { display: none; }
 .views input:checked + label + .figure-panel { display: block; }
-.figure-panel p, .candidates p { margin: 0; max-width: none; }
-.figure-panel img, .candidates img { display: block; box-sizing: border-box; margin: 0; width: 100%; min-width: 730px; max-width: none; }
-.final { padding: 14px 18px; border-left: 3px solid #9C1F7A; background: #FBF3F8; margin-top: 22px; }
+.figure-panel p { margin: 0; max-width: none; }
+.figure-panel img { display: block; box-sizing: border-box; margin: 0; width: 100%; min-width: 730px; max-width: none; }
+details { margin: 18px 0; }
+summary { color: #664B97; font-weight: 600; cursor: pointer; }
 @media (max-width: 680px) {
   body { padding: 24px 16px; font-size: 16px; }
-  .overview { grid-template-columns: 1fr; gap: 8px; }
-  .overview a { padding: 10px 14px; }
   .views label { font-size: 13px; padding: 8px 10px; }
 }
 @media print {
   .views { display: block; }
   .views label, .views input { display: none; }
-  .figure-panel { display: block; break-inside: avoid; }
-  .figure-panel img, .candidates img { min-width: 0; }
+  .views > .figure-panel, .figure-panel { display: block; break-inside: avoid; }
+  .figure-panel img { min-width: 0; }
 }
 </style>
 
@@ -255,273 +250,155 @@ setup$n_complete
 Check for realistic ranges, missing observations and variation in every
 trait. The setup folder contains a detailed `DATA_CHECK.txt` report.
 
+<details>
+<summary>Known calculations in the synthetic data</summary>
+
+Declare inputs once to check each suggested set.
+
+```{r calculations}
+setup$derived_from <- list(
+  ch_raw = c("tree_height_m", "csh_raw"),
+  bar = c("ba2", "sba_degrees"),
+  dhr = c("dbh_m", "tree_height_m")
+)
+```
+
+</details>
+
 ## Decision 1: Trait selection
 
-<div class="question">Which traits should I include in my analysis?</div>
+<div class="question">**Which traits should I include in my analysis?**</div>
 
-Start with a broad set of architectural traits and explore their statistical
-relationships. One command gives you three complementary views.
+Start with a broad set of architectural traits.
 
 <div class="primary">
 
-```{r basic-decision1, eval=FALSE}
+```{r decision1}
 d1 <- run_treearchi_trait_selection(setup)
 ```
 
 </div>
 
-If you know how traits were calculated, include their inputs in that
-same call. We use this version for the synthetic trees so each candidate
-set can be checked against the three known calculations.
+### PCA {#pca}
 
-```{r decision1}
-calculations <- list(
-  ch_raw = c("tree_height_m", "csh_raw"),
-  bar = c("ba2", "sba_degrees"),
-  dhr = c("dbh_m", "tree_height_m")
-)
-d1 <- run_treearchi_trait_selection(setup, derived_from = calculations)
-```
-
-```{=html}
-<div class="overview">
-<a href="#distributions" style="--tone:#4766AD"><strong>Distributions</strong>Compare trait distributions and the effects of log transformations.</a>
-<a href="#correlations" style="--tone:#982C70"><strong>Correlations</strong>Identify strongly correlated traits and compare scales.</a>
-<a href="#pca" style="--tone:#664B97"><strong>PCA</strong>Identify traits that load strongly on the same principal components.</a>
-</div>
-```
-
-Use the tabs to compare figures, then [review the candidate sets](#candidate-sets).
-The full report is in `Decision_1.pdf` in the folder shown by `d1$out_dir`.
-
-### Distributions {#distributions}
-
-Compare the original and log scales. For example, a few large trees give
-tree volume a long right tail. The log scale brings those values closer
-together. Each dashed line marks a median.
-
-```{r panel-helper, include=FALSE}
-# Show consecutive pairs of panels from the same density figure.
-density_view <- function(indices) {
-  p <- d1$plots$distributions
-  p$data <- p$data[p$data$panel %in% levels(p$data$panel)[indices], ]
-  p
-}
-```
-
-<div class="views" role="group" aria-label="densities">
-
-```{=html}
-<input type="radio" name="densities" id="densities0" checked><label for="densities0">Tree dimensions</label>
-```
+Identify traits representing shared and distinct dimensions of tree architecture.
 
 <div class="figure-panel">
 
-```{r densities0, echo=FALSE, fig.height=9, fig.alt='Original and logged densities of DBH, tree height, tree volume and projected crown area.'}
-density_view(1:8)
+```{r pca-map, echo=FALSE, fig.height=6.9, fig.alt='Trait correlations with the first eight principal components. Each column gives the percentage of variance explained.'}
+d1$plots$trait_pc + ggplot2::labs(title = NULL, subtitle = NULL)
 ```
-
-</div>
-
-```{=html}
-<input type="radio" name="densities" id="densities1"><label for="densities1">Crown dimensions</label>
-```
-
-<div class="figure-panel">
-
-```{r densities1, echo=FALSE, fig.height=9, fig.alt='Original and logged distributions of alpha volume, diameter, crown start height and crown depth.'}
-density_view(9:16)
-```
-
-</div>
-
-```{=html}
-<input type="radio" name="densities" id="densities2"><label for="densities2">Branch dimensions</label>
-```
-
-<div class="figure-panel">
-
-```{r densities2, echo=FALSE, fig.height=9, fig.alt='Original and logged distributions of branch length, stem-branch radius, length and distance.'}
-density_view(17:24)
-```
-
-</div>
-
-```{=html}
-<input type="radio" name="densities" id="densities3"><label for="densities3">Angles and ratios</label>
-```
-
-<div class="figure-panel">
-
-```{r densities3, echo=FALSE, fig.height=5.6, fig.alt='Densities of angles and ratios on the original scale.'}
-density_view(25:28)
-```
-
-</div>
 
 </div>
 
 ### Correlations {#correlations}
 
-Pearson correlations near +1 or −1 indicate strong linear relationships
-in the same or opposite directions. Compare the same pair across scales.
-The matrices and PCA use the same **`r d1$n_complete` of `r d1$n_obs` trees**.
-The other `r d1$n_obs - d1$n_complete` trees have missing measurements.
-Their available values still contribute to the distributions.
+Identify overlapping information and mathematical dependencies between traits.
 
-<div class="views" role="group" aria-label="correlations">
+<div class="views" role="group" aria-label="Correlation matrices">
 
 ```{=html}
-<input type="radio" name="correlations" id="correlations0" checked><label for="correlations0">Original scale</label>
+<input type="radio" name="correlations" id="correlations0" checked><label for="correlations0">Pearson correlations</label>
 ```
 
 <div class="figure-panel">
 
-```{r correlations0, echo=FALSE, fig.height=10.8, fig.alt='Lower triangle of the Pearson correlation matrix on the original scale.'}
-d1$plots$pearson_original
+```{r pearson, echo=FALSE, fig.height=9, fig.alt='Pearson correlations after transformation. Asterisks mark declared calculations.'}
+d1$plots$correlations + ggplot2::labs(title = NULL, subtitle = NULL)
 ```
 
 </div>
 
 ```{=html}
-<input type="radio" name="correlations" id="correlations1"><label for="correlations1">Analysis scale</label>
+<input type="radio" name="correlations" id="correlations1"><label for="correlations1">Compatibility</label>
 ```
 
 <div class="figure-panel">
 
-```{r correlations1, echo=FALSE, fig.height=10.8, fig.alt='Pearson correlations for the same trees after applying the selected log transformations.'}
-d1$plots$correlations
-```
-
-</div>
-
-```{=html}
-<input type="radio" name="correlations" id="correlations2"><label for="correlations2">Compatibility</label>
-```
-
-<div class="figure-panel">
-
-```{r correlations2, echo=FALSE, fig.height=10.8, fig.alt='Pairwise compatibility classes based on absolute Pearson correlations after transformation.'}
-d1$plots$compatibility
+```{r compatibility, echo=FALSE, fig.height=9, fig.alt='Compatibility classes on the analysis scale. Declared dependencies are marked independently of correlation strength.'}
+d1$plots$compatibility + ggplot2::labs(title = NULL)
 ```
 
 </div>
 
 </div>
 
-The compatibility view uses the absolute Pearson correlation after the
-chosen transformations. **Free**, **Judgment** and **Avoid** are prompts
-for discussion. Even a weak correlation can hide a mathematical link,
-as when DBH is used to calculate DBH / height. An asterisk marks a
-declared calculation in the candidate summary below.
+### Distributions {#distributions}
 
-### Principal component analysis {#pca}
-
-PCA summarises how the standardised traits vary together. Read down each
-column. Large absolute correlations identify traits closely associated
-with that component. Similar signs indicate a shared direction of
-variation and opposite signs indicate a contrast. The percentage shows
-how much variation the component explains.
-
-<div class="views" role="group" aria-label="pca">
-
-```{=html}
-<input type="radio" name="pca" id="pca0" checked><label for="pca0">Trait–PC correlations</label>
-```
+Explore trait distributions and the effects of transformations.
 
 <div class="figure-panel">
 
-```{r pca0, echo=FALSE, fig.height=8.6, fig.alt='Correlations of the traits with individual tree scores on the first six principal components.'}
-d1$plots$trait_pc
+```{r distributions, echo=FALSE, fig.height=10.4, fig.alt='Original distributions in purple alongside natural log distributions in pink. Dashed lines mark medians.'}
+d1$plots$distributions + ggplot2::labs(title = NULL, subtitle = NULL)
 ```
 
 </div>
 
+### Select representative traits {#candidate-sets}
+
+- Choose one biologically relevant representative from each group of redundant traits.
+- Retain all other relevant traits providing distinct information.
+- Avoid combinations of mathematically dependent traits.
+- Explore alternative trait sets by substituting representative traits.
+
+<div class="figure-panel">
+
+```{r candidates, echo=FALSE, fig.height=6.8, fig.alt='Three candidate sets. Choose between DBH and tree volume, and between projected crown area and crown diameter. All three sets retain nine individual traits and set aside three calculated traits.'}
+d1$plots$candidates
+```
+
+</div>
+
+The objective is to retain complementary architectural information for subsequent general-to-specific modelling.
+
+```{r alternative}
+selected_traits <- d1$candidates$sets[[2]]
+d1_alternative <- run_treearchi_trait_selection(setup, traits = selected_traits)
+c(initial = d1$n_complete, alternative = d1_alternative$n_complete)
+```
+
+<details id="supplementary">
+<summary>Supplementary figures</summary>
+
+<div class="views" role="group" aria-label="Supplementary figures">
+
 ```{=html}
-<input type="radio" name="pca" id="pca1"><label for="pca1">Scree plot</label>
+<input type="radio" name="supplement" id="supplement0" checked><label for="supplement0">Scree plot</label>
 ```
 
 <div class="figure-panel">
 
-```{r pca1, echo=FALSE, fig.height=5.5, fig.alt='Percentage of total variance explained by each principal component.'}
+```{r scree, echo=FALSE, fig.height=5, fig.alt='Percentage of variance explained by each principal component.'}
 d1$plots$scree
 ```
 
 </div>
 
 ```{=html}
-<input type="radio" name="pca" id="pca2"><label for="pca2">Tree scores</label>
+<input type="radio" name="supplement" id="supplement1"><label for="supplement1">Tree scores</label>
 ```
 
 <div class="figure-panel">
 
-```{r pca2, echo=FALSE, fig.height=6, fig.alt='Individual tree scores on the first two principal components.'}
+```{r scores, echo=FALSE, fig.height=5.5, fig.alt='Scores of individual trees on the first two principal components.'}
 d1$plots$scores
 ```
 
 </div>
 
-</div>
+```{=html}
+<input type="radio" name="supplement" id="supplement2"><label for="supplement2">Original correlations</label>
+```
 
-The scree plot compares components. In the score plot, nearby trees have
-similar scores on the first two axes. These axes capture
-`r sprintf("%.1f%%", 100 * d1$pca$variance$cumulative[2])` of total variation,
-so trees can still differ on other axes.
+<div class="figure-panel">
 
-### Select representative traits {#candidate-sets}
-
-<div class="question">Which traits provide meaningful and complementary biological information?</div>
-
-Start broad for general-to-specific modelling. **Choose one biologically
-meaningful representative from each pink group** and keep the other
-relevant traits in lilac. Each alternative changes one choice from Set 1.
-The order follows the input columns and carries no biological ranking.
-
-<div class="candidates">
-
-```{r candidates, echo=FALSE, fig.height=7.6, fig.alt='DBH and tree volume form one group. Projected crown area and diameter form another. All twelve individual traits remain in each of the three starting sets.'}
-d1$plots$candidates
+```{r original, echo=FALSE, fig.height=9, fig.alt='Pearson correlations between traits in their original units.'}
+d1$plots$pearson_original
 ```
 
 </div>
 
-**Read the PCA first.** Projected crown area and diameter both track PC1.
-Their Pearson correlation rises from
-`r sprintf("%.2f", d1$correlations$pearson_original["projected_area_m2", "cd_raw"])`
-to `r sprintf("%.2f", d1$correlations$pearson["projected_area_m2", "cd_raw"])`
-after logging. For canopy cover, area may be more informative than
-diameter. Stem–branch distance contributes information beyond the leading
-axes. A shared component, a similar distribution or a moderate correlation
-alone never puts traits in the same group.
-
-**Check the calculations.** Every draft includes crown depth alongside
-the heights used to calculate it. Both ratios also share inputs with
-other traits. See `d1$candidates$checks` for the links in each set and
-any remaining strong pairs. Without `derived_from`, TreeArchi can still
-detect linear dependencies on both scales, but a ratio can go undetected.
-
-For a study of tree volume and canopy cover, try Set 2. It also avoids
-the strong DBH and stem–branch radius association in Sets 1 and 3.
-Here we prefer the original measurements to the three calculated traits.
-Edit this choice for your question and repeat Decision 1 with the same setup.
-
-```{r alternative}
-selected_traits <- d1$candidates$sets[[2]]
-selected_traits <- setdiff(selected_traits, c("ch_raw", "bar", "dhr"))
-d1_alternative <- run_treearchi_trait_selection(
-  setup,
-  traits = selected_traits,
-  derived_from = calculations
-)
-```
-
-This starting set contains `r length(selected_traits)` traits and
-`r d1_alternative$n_complete` complete trees, compared with
-`r d1$n_complete` trees before. Compare tree IDs if the sample changes.
-Each run has its own output folder.
-
-<div class="final">
-<strong>You make the final selection.</strong> Consider what each trait measures,
-how reliably it was measured and whether it answers your biological question.
-Shared variation may also reflect differences in tree size.
 </div>
+
+</details>
