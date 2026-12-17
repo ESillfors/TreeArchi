@@ -17,6 +17,7 @@ Imports:
     dplyr,
     ggplot2,
     ggrepel,
+    grDevices,
     grid,
     lme4,
     magrittr,

@@ -1,73 +1,122 @@
 library(TreeArchi)
 
 path <- tempfile(fileext = ".csv")
-writeLines(c("id,height,crown width,span", "001,0.25,4,8", "002,0.1,5,NA",
-             "003,0.5,2,4", "004,1,2,4", "005,4,1,2", "006,10,6,Inf",
-             "007,2,3,6", "008,NA,7,9"), path)
-setup <- setup_treearchi_data(path, tempfile(), c("height", "crown width", "span"),
-                               log_vars = "height", labels = c(height = "Height (m)"),
-                               id_col = "id")
+writeLines(c("id,height,crown width,span,area,plot", "001,0.25,4,8,1,A",
+             "002,0.1,5,NA,0.5,B", "003,0.5,2,4,1,B", "004,1,2,4,1,",
+             "005,4,1,2,4,A", "006,10,6,Inf,60,", "007,2,3,6,6,A", "008,NA,7,9,NA,B"),
+           path)
+setup <- setup_treearchi_data(path, tempfile(), c("height", "crown width", "span", "area"),
+                              log_vars = "height", labels = c(height = "Height (m)"),
+                              id_col = "id")
 unlink(path)
-result <- run_treearchi_decision1(setup)
+dependencies <- list(area = c("height", "crown width"))
+result <- run_treearchi_trait_selection(setup, derived_from = dependencies)
 
 # Distributions use each trait's finite values, even outside the PCA sample.
 d <- result$distributions
 h <- d[d$trait == "height", ]
 height <- c(0.25, 0.1, 0.5, 1, 4, 10, 2)
-stopifnot(nrow(d) == 4, all(h$n == 7), all(h$missing == 1),
+stopifnot(nrow(d) == 5, all(d$group == "Overall"), all(h$n == 7), all(h$missing == 1),
           isTRUE(all.equal(h$mean[h$scale == "original"], mean(height))),
           isTRUE(all.equal(h$mean[h$scale == "log"], mean(log(height)))),
           d$n[d$trait == "span"] == 6, d$non_finite[d$trait == "span"] == 1)
 
-# Perfectly correlated traits stay in both matrices and the PCA.
+# Use the same complete, finite trees before and after the log transformation.
 rows <- c(1, 3, 4, 5, 7)
-x <- setup$data[rows, setup$traits]
+original <- setup$data[rows, setup$traits]
+x <- original
 x$height <- log(x$height)
+r <- result$correlations
 stopifnot(identical(result$traits, setup$traits), identical(result$labels, setup$labels),
           result$n_obs == 8, result$n_complete == 5,
-          isTRUE(all.equal(result$correlations$pearson, cor(x))),
-          isTRUE(all.equal(result$correlations$spearman, cor(x, method = "spearman"))))
+          identical(result$ids, setup$ids), identical(unname(which(result$included)), as.integer(rows)),
+          isTRUE(all.equal(r$pearson_original, cor(original))),
+          isTRUE(all.equal(r$pearson, cor(x))), is.null(r$spearman),
+          !("spearman" %in% names(r$pairs)), nrow(r$pairs) == 6, all(r$pairs$n == 5))
+
+# Direct mathematical dependencies are independent of correlation strength.
+cutoffs <- c(0, 0.6999, 0.7, 0.8999, 0.9, 1)
+classes <- c("Free", "Free", "Judgment", "Judgment", "Avoid", "Avoid")
+stopifnot(identical(TreeArchi:::decision1_compatibility(c(cutoffs, -cutoffs)), rep(classes, 2)),
+          identical(r$compatibility, t(r$compatibility)), all(is.na(diag(r$compatibility))),
+          identical(r$derived, t(r$derived)), sum(r$derived) == 4,
+          r$derived["area", "crown width"], r$compatibility["area", "crown width"] == "Free",
+          r$derived["area", "height"], r$compatibility["area", "height"] == "Judgment",
+          !r$derived["span", "crown width"], r$compatibility["span", "crown width"] == "Avoid")
+ij <- cbind(r$pairs$trait_1, r$pairs$trait_2)
+stopifnot(all(r$pairs$derived == r$derived[ij]),
+          all(r$pairs$compatibility == r$compatibility[ij]),
+          all(r$pairs$pearson_original == r$pearson_original[ij]),
+          all(r$pairs$pearson_transformed == r$pearson[ij]))
+
+# A perfectly correlated pair remains in PCA. Its null component has no correlation.
 fit <- prcomp(x, center = TRUE, scale. = TRUE)
 p <- result$pca
 prop <- fit$sdev^2 / sum(fit$sdev^2)
+scores <- as.matrix(p$scores[-1])
+active <- c("PC1", "PC2", "PC3")
 stopifnot(identical(p$scores$id, setup$ids[rows]),
           isTRUE(all.equal(p$variance$proportion, prop)),
           isTRUE(all.equal(p$variance$cumulative, cumsum(prop))),
           isTRUE(all.equal(abs(p$loadings), abs(fit$rotation))),
-          isTRUE(all.equal(unname(as.matrix(p$scores[-1])), unname(scale(x) %*% p$loadings))))
+          all(apply(p$loadings[, active], 2, function(v) v[which.max(abs(v))] > 0)),
+          isTRUE(all.equal(unname(scores), unname(scale(x) %*% p$loadings))),
+          identical(p$displayed, active), all(is.na(p$trait_correlations[, "PC4"])),
+          isTRUE(all.equal(p$trait_correlations[, active], cor(x, scores[, active]))))
+strongest <- max.col(abs(p$trait_correlations[p$trait_order, active]), ties.method = "first")
+stopifnot(setequal(p$trait_order, result$traits), !is.unsorted(strongest))
 
 # Changing the subset restores rows and preserves both the setup and the previous run.
 pick <- c("crown width", "height")
 restored <- readRDS(file.path(setup$out_dir, "setup.rds"))
-again <- run_treearchi_decision1(restored, traits = pick)
+again <- run_treearchi_trait_selection(restored, traits = pick, group_by = "plot",
+                                        derived_from = dependencies, show_pcs = 1L)
+grouped <- again$distributions
+g <- grouped[grouped$trait == "height" & grouped$scale == "original", ]
 stopifnot(identical(again$traits, pick), identical(again$labels, setup$labels[pick]),
           identical(again$log_vars, "height"), again$n_complete == 7,
           identical(again$pca$scores$id, setup$ids[1:7]),
           identical(rownames(again$pca$loadings), pick),
-          identical(restored, setup),
-          result$out_dir != again$out_dir)
-files <- c("distributions.csv", "pearson.csv", "spearman.csv", "pca_variance.csv",
-           "pca_loadings.csv", "pca_scores.csv", "distributions.png", "correlations.png",
-           "loadings.png", "scores.png")
-for (run in list(result, again)) {
+          identical(again$pca$displayed, "PC1"), ncol(again$pca$trait_correlations) == 2,
+          !any(again$correlations$derived), setequal(g$group, c("A", "B", "Missing")),
+          g$n[g$group == "Missing"] == 2, g$missing[g$group == "B"] == 1,
+          identical(restored, setup), result$out_dir != again$out_dir)
+
+# The earlier entry point still returns Spearman and the same numerical PCA.
+legacy <- run_treearchi_decision1(setup)
+stopifnot(isTRUE(all.equal(legacy$correlations$spearman, cor(x, method = "spearman"))),
+          identical(legacy$correlations$pearson, r$pearson), identical(legacy$pca, p),
+          "spearman" %in% names(legacy$plots), legacy$out_dir != result$out_dir)
+files <- c("Decision_1.pdf", "decision1.rds", "distributions.csv", "correlations.csv",
+           "pca_traits.csv", "pca_scores.csv")
+for (run in list(result, again, legacy)) {
   snapshot <- readRDS(file.path(run$out_dir, "decision1.rds"))
   stopifnot(dirname(run$out_dir) == setup$out_base,
+            setequal(list.files(run$out_dir), files),
             all(file.size(file.path(run$out_dir, files)) > 0),
             identical(snapshot, run[names(run) != "plots"]),
-            length(run$plots) == 4, all(vapply(run$plots, inherits, logical(1), "ggplot")))
+            all(c("distributions", "pearson_original", "correlations", "compatibility",
+                  "trait_pc", "scree", "scores", "loadings") %in% names(run$plots)))
 }
+ids <- read.csv(file.path(result$out_dir, "pca_scores.csv"), colClasses = "character")$id
+pc <- read.csv(file.path(result$out_dir, "pca_traits.csv"))
+stopifnot(identical(ids, setup$ids[rows]),
+          isTRUE(all.equal(pc$correlation, p$trait_correlations[cbind(pc$trait, pc$component)])))
 
 fails <- function(expr, pattern = ".") {
   msg <- tryCatch({force(expr); ""}, error = conditionMessage)
   if (!grepl(pattern, msg)) stop("Expected ", pattern, ", got ", msg)
 }
-fails(run_treearchi_decision1(setup, c("height", "absent")), "absent")
-fails(run_treearchi_decision1(setup, c("height", "id")), "id")
-fails(run_treearchi_decision1(setup, c("height", "height")))
-fails(run_treearchi_decision1(setup, "height"))
+fails(run_treearchi_trait_selection(setup, c("height", "absent")), "absent")
+fails(run_treearchi_trait_selection(setup, c("height", "id")), "id")
+fails(run_treearchi_trait_selection(setup, c("height", "height")))
+fails(run_treearchi_trait_selection(setup, "height"))
+fails(run_treearchi_trait_selection(setup, group_by = "missing_column"))
+fails(run_treearchi_trait_selection(setup, show_pcs = 0))
+fails(run_treearchi_trait_selection(setup, derived_from = list(area = "missing_column")))
 
 path <- tempfile(fileext = ".csv")
 writeLines(c("a,width,c", "1,5,1", "2,5,2", "3,5,NA", "NA,6,4"), path)
 limited <- setup_treearchi_data(path, tempfile(), c("a", "width", "c"))
-fails(run_treearchi_decision1(limited, c("a", "c")))
-fails(run_treearchi_decision1(limited, c("a", "width")), "width")
+fails(run_treearchi_trait_selection(limited, c("a", "c")))
+fails(run_treearchi_trait_selection(limited, c("a", "width")), "width")

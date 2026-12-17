@@ -1,50 +1,90 @@
-#' Explore tree traits for Decision 1
+#' Explore architectural traits for Decision 1
 #'
-#' Compare distributions, Pearson and Spearman correlations, and principal
-#' component analysis (PCA) in one run. Choose traits using the results and
-#' the biological question. The function never selects or removes traits.
+#' Compare distributions, correlations and principal component analysis (PCA)
+#' in one report. Choose which traits to retain using these results and your
+#' biological question. TreeArchi never selects or removes traits for you.
 #'
 #' @param setup A list returned by [setup_treearchi_data()] or
 #'   [select_treearchi_data()], including one restored from setup.rds.
-#' @param traits At least two distinct names from `setup$traits`, in display
-#'   order. Omit to explore all traits from setup.
+#' @param traits At least two distinct names from `setup$traits`. By default
+#'   all setup traits are used. Supply a subset to repeat the analysis.
+#' @param group_by Optional name of a column in `setup$data`, such as
+#'   `"genus"`, for grouped distributions. The default pools all trees.
+#'   Missing group labels form a separate group. Grouping has no effect on
+#'   correlations, PCA or the observations used for either analysis.
+#' @param spearman Include Spearman rank correlations. The older function name
+#'   `run_treearchi_decision1()` retains its previous default of including them.
+#' @param derived_from Optional named list of known calculations, for example
+#'   `list(dhr = c("dbh_m", "tree_height_m"))`. Names and inputs must be
+#'   columns of the setup data. Only pairs present in this run are marked.
+#' @param show_pcs Positive integer giving the maximum number of components
+#'   to display in the trait-PC heatmap. All scores and loadings are saved.
 #'
 #' @details
-#' Distributions use the finite observations of each trait separately, on
-#' the original scale and additionally on the natural log scale for traits
-#' in `setup$log_vars`. The two correlation matrices and PCA use the same
-#' rows, finite across all selected traits, with these logs applied once.
-#' Changing the subset can change the sample. At least three such rows and
-#' variation in each selected trait are required. No values are imputed.
+#' To compare a different subset, reuse the same setup. For example:
+#' ```r
+#' selected_traits <- c("dbh_m", "tree_height_m")
+#' alternative <- run_treearchi_trait_selection(setup, traits = selected_traits)
+#' alternative$pca$trait_correlations
+#' ```
 #'
-#' PCA uses [stats::prcomp()] with centering and unit variance scaling.
-#' Loadings are the rotation coefficients. Component signs are arbitrary.
-#' These exploratory relationships include tree size effects.
+#' Distributions use the finite values of each trait separately. Traits in
+#' `setup$log_vars` are shown on the original and natural log scales. The
+#' analysis applies each log once, leaving the setup data unchanged.
+#' A grouped density curve needs at least two distinct finite values.
+#' When a group has a single observation or no variation, only the median
+#' is shown. Counts include groups with no finite observations.
 #'
-#' Each call writes CSV tables, PNG figures and a numerical snapshot
-#' (`decision1.rds`, without plots) to a new `01_decision1_*` folder in
-#' `setup$out_base`. No source CSV is reread and setup is left unchanged.
+#' Both Pearson matrices, optional Spearman correlations and PCA use the same
+#' rows with finite values for every selected trait. At least three such trees
+#' and variation in every trait are required. No values are imputed. Compare
+#' `n_complete` and the score IDs after changing subsets.
 #'
-#' @return Invisibly, a list with `traits`, `labels`, `log_vars`, `n_obs`,
-#'   `n_complete`, `out_dir` and the following results:
-#'   * `distributions`: counts and descriptive statistics by trait and scale.
-#'   * `correlations`: square matrices `pearson` and `spearman`.
-#'   * `pca`: `variance` (eigenvalues, proportions and cumulative proportions),
+#' Compatibility uses the absolute Pearson correlation after the requested
+#' transformations. Free means below 0.7, Judgment means 0.7 to below 0.9,
+#' and Avoid means at least 0.9. Classes use unrounded coefficients. A
+#' declared mathematical dependency is a separate flag and can be important
+#' even when the correlation is low. These associations can reflect tree size.
+#'
+#' PCA uses [stats::prcomp()] on the analysis scale with centering and unit
+#' variance scaling. The largest absolute loading on each component is oriented
+#' positively. Trait-PC correlations are correlations with scores. Components
+#' with effectively zero variance have undefined correlations and are omitted
+#' from the heatmap. The ordering uses the strongest absolute association
+#' among the displayed components.
+#'
+#' Each call creates a new `01_decision1_*` folder under `setup$out_base`.
+#' It contains Decision_1.pdf, decision1.rds (results and settings without
+#' plots), distributions.csv, correlations.csv, pca_traits.csv and
+#' pca_scores.csv. Read score IDs as text to preserve leading zeros.
+#'
+#' @return Invisibly, a list with `traits`, `labels`, `log_vars`, `settings`,
+#'   `group_by`, `groups`, `derived_from`, `out_dir` and the following results:
+#'   * `n_obs`, `n_complete`, `ids` and `included` describe all observations
+#'     and the logical mask for the common analytical sample.
+#'   * `distributions` contains counts and summaries by trait, scale and group.
+#'   * `correlations` contains `pearson_original`, `pearson` (after transformations),
+#'     optional `spearman`, `compatibility` and `derived` matrices and the
+#'     `pairs` table used for the correlation CSV.
+#'   * `pca` contains `trait_correlations`, `displayed`, `trait_order`,
+#'     `variance` (eigenvalues, proportions and cumulative proportions),
 #'     `loadings`, `scores` with observation IDs, `center` and `scale`.
-#'   * `plots`: ggplot objects named `distributions`, `correlations`,
-#'     `loadings` and `scores`.
+#'   * `plots` contains `distributions`, `pearson_original`, `correlations`
+#'     (after transformations), `compatibility`, optional `spearman`,
+#'     `trait_pc`, `scree`, `scores` and the legacy `loadings` plot.
 #' @examples
 #' path <- tempfile(fileext = ".csv")
 #' writeLines(c("dbh_m,tree_height_m,tree_vol_m3", "0.2,15,0.3",
 #'              "0.4,23,1.5", "0.3,17,0.8", "0.5,21,1.9"), path)
 #' setup <- setup_treearchi_data(path, tempdir(),
 #'   traits = c("dbh_m", "tree_height_m", "tree_vol_m3"), preset = "amazonface")
-#' results <- run_treearchi_decision1(setup)
-#' results$correlations$pearson
-#' smaller <- run_treearchi_decision1(setup, traits = c("dbh_m", "tree_height_m"))
-#' smaller$pca$variance
+#' d1 <- run_treearchi_trait_selection(setup)
+#' d1$correlations$pairs
+#' d1$pca$trait_correlations
 #' @export
-run_treearchi_decision1 <- function(setup, traits = setup$traits) {
+run_treearchi_trait_selection <- function(setup, traits = setup$traits, group_by = NULL,
+                                          spearman = FALSE, derived_from = NULL,
+                                          show_pcs = 6L) {
   if (!is.list(setup) || !is.data.frame(setup$data) ||
       !all(c("traits", "log_vars", "labels", "ids", "out_base") %in% names(setup)) ||
       length(setup$ids) != nrow(setup$data)) {
@@ -56,8 +96,16 @@ run_treearchi_decision1 <- function(setup, traits = setup$traits) {
   if (anyDuplicated(traits)) stop("Repeated trait: ", traits[anyDuplicated(traits)])
   unknown <- setdiff(traits, setup$traits)
   if (length(unknown)) stop("Traits outside setup: ", paste(unknown, collapse = ", "))
-
+  if (!is.logical(spearman) || length(spearman) != 1L || is.na(spearman)) {
+    stop("Set spearman to TRUE or FALSE.")
+  }
+  if (!is.numeric(show_pcs) || length(show_pcs) != 1L || !is.finite(show_pcs) ||
+      show_pcs < 1 || show_pcs != floor(show_pcs)) {
+    stop("Set show_pcs to a positive integer.")
+  }
+  groups <- decision1_groups(setup$data, group_by)
   traits <- unname(traits)
+  derived <- decision1_dependencies(derived_from, names(setup$data), traits)
   labels <- setup$labels[traits]
   logs <- intersect(traits, setup$log_vars)
   original <- as.matrix(setup$data[traits])
@@ -70,7 +118,7 @@ run_treearchi_decision1 <- function(setup, traits = setup$traits) {
     x[, logs] <- log(logged)
   }
 
-  # All multivariate results must describe the same trees within a run.
+  # Both scales and PCA must describe exactly the same trees.
   keep <- rowSums(!is.finite(x)) == 0L
   complete <- x[keep, , drop = FALSE]
   if (nrow(complete) < 3L) {
@@ -83,73 +131,169 @@ run_treearchi_decision1 <- function(setup, traits = setup$traits) {
          paste(traits[constant], collapse = ", "), ". Review the data or choose another subset.")
   }
 
-  dist <- decision1_distributions(original, x, logs, labels)
-  correlations <- list(pearson = stats::cor(complete),
-                       spearman = stats::cor(complete, method = "spearman"))
-  fit <- stats::prcomp(complete, center = TRUE, scale. = TRUE)
-  eigenvalues <- fit$sdev^2
-  proportion <- eigenvalues / sum(eigenvalues)
-  variance <- data.frame(component = colnames(fit$rotation), eigenvalue = eigenvalues,
-                         proportion = proportion, cumulative = cumsum(proportion))
-  pca <- list(variance = variance, loadings = fit$rotation,
-              scores = data.frame(id = setup$ids[keep], fit$x, row.names = NULL),
-              center = fit$center, scale = fit$scale)
-
-  result <- list(traits = traits, labels = labels, log_vars = logs,
-                 n_obs = nrow(x), n_complete = nrow(complete),
-                 distributions = dist$summary, correlations = correlations, pca = pca,
+  dist <- decision1_distributions(original, x, logs, labels, groups)
+  correlations <- decision1_correlations(original[keep, , drop = FALSE], complete,
+                                         spearman, derived)
+  pca <- decision1_pca(complete, setup$ids[keep], show_pcs)
+  settings <- list(spearman = spearman, show_pcs = show_pcs, thresholds = decision1_thresholds,
+                   log_base = "natural", center = TRUE, scale = TRUE)
+  result <- list(traits = traits, labels = labels, log_vars = logs, settings = settings,
+                 group_by = group_by, groups = groups, derived_from = derived_from,
+                 n_obs = nrow(x), n_complete = nrow(complete), ids = setup$ids, included = keep,
+                 distributions = dist, correlations = correlations, pca = pca,
                  out_dir = new_run_directory(setup$out_base, "01_decision1"))
-  result$plots <- decision1_plots(result, dist$values)
+  result$plots <- decision1_plots(result, original, x, groups)
   write_decision1(result)
-  message("Decision 1: ", result$n_complete, " of ", result$n_obs,
-          " observations used for correlations and PCA. Results in ", result$out_dir)
+  message("Decision 1 used ", result$n_complete, " of ", result$n_obs,
+          " observations for correlations and PCA. Rows with missing or non-finite values: ",
+          sum(!keep), ". Results in ", result$out_dir)
   invisible(result)
 }
 
-decision1_distributions <- function(original, x, logs, labels) {
+#' @rdname run_treearchi_trait_selection
+#' @export
+run_treearchi_decision1 <- function(setup, traits = setup$traits, group_by = NULL,
+                                    spearman = TRUE, derived_from = NULL, show_pcs = 6L) {
+  run_treearchi_trait_selection(setup, traits, group_by, spearman, derived_from, show_pcs)
+}
+
+decision1_groups <- function(data, group_by) {
+  if (is.null(group_by)) return(rep("Overall", nrow(data)))
+  if (!is.character(group_by) || length(group_by) != 1L || !group_by %in% names(data)) {
+    stop("Choose one group_by column from setup$data. Received ", paste(group_by, collapse = ", "))
+  }
+  groups <- as.character(data[[group_by]])
+  missing <- setup_missing(groups)
+  if (any(missing)) {
+    label <- "Missing"
+    while (label %in% groups) label <- paste0("(", label, ")")
+    groups[missing] <- label
+  }
+  groups
+}
+
+decision1_distributions <- function(original, x, logs, labels, groups) {
   # Keep the original and logged versions of a trait adjacent.
   traits <- colnames(original)
   panels <- rep(traits, times = 1L + (traits %in% logs))
   logged <- duplicated(panels)
-  values <- lapply(seq_along(panels), function(i) {
-    v <- if (logged[i]) x[, panels[i]] else original[, panels[i]]
-    v[is.finite(v)]
-  })
-  summary <- do.call(rbind, lapply(seq_along(panels), function(i) {
-    v <- values[[i]]
-    raw <- original[, panels[i]]
-    q <- stats::quantile(v, names = FALSE)
-    data.frame(trait = panels[i], label = unname(labels[panels[i]]),
-               scale = if (logged[i]) "log" else "original", n = length(v),
-               missing = sum(is.na(raw)), non_finite = sum(is.infinite(raw)),
-               mean = mean(v), sd = stats::sd(v), min = q[1], q1 = q[2],
-               median = q[3], q3 = q[4], max = q[5])
+  rows <- split(seq_along(groups), factor(groups, levels = unique(groups)))
+  do.call(rbind, lapply(seq_along(panels), function(i) {
+    trait <- panels[i]
+    values <- if (logged[i]) x[, trait] else original[, trait]
+    do.call(rbind, lapply(names(rows), function(group) {
+      raw <- values[rows[[group]]]
+      v <- raw[is.finite(raw)]
+      q <- stats::quantile(v, names = FALSE)
+      data.frame(trait = trait, label = unname(labels[trait]),
+                 scale = if (logged[i]) "log" else "original", group = group,
+                 n = length(v), missing = sum(is.na(raw)), non_finite = sum(is.infinite(raw)),
+                 mean = if (length(v)) mean(v) else NA_real_, sd = stats::sd(v),
+                 min = q[1], q1 = q[2], median = q[3], q3 = q[4], max = q[5])
+    }))
   }))
-  list(summary = summary, values = values)
+}
+
+decision1_dependencies <- function(derived_from, columns, traits) {
+  # Direct links run from a derived trait (row) to its inputs (columns).
+  links <- matrix(FALSE, length(traits), length(traits), dimnames = list(traits, traits))
+  if (is.null(derived_from)) return(links)
+  derived <- names(derived_from)
+  if (!is.list(derived_from) || is.null(derived) || anyNA(derived) ||
+      any(!nzchar(derived)) || anyDuplicated(derived)) {
+    stop("Supply derived_from as a named list of derived traits and their input columns.")
+  }
+  for (d in derived) {
+    parts <- derived_from[[d]]
+    if (!is.character(parts) || !length(parts) || anyNA(parts) || d %in% parts) {
+      stop("Supply input column names other than ", d, " for derived_from[['", d, "']].")
+    }
+    unknown <- setdiff(c(d, parts), columns)
+    if (length(unknown)) stop("Unknown derived_from columns: ", paste(unknown, collapse = ", "))
+    if (d %in% traits) links[d, intersect(parts, traits)] <- TRUE
+  }
+  links
+}
+
+decision1_thresholds <- c(Judgment = 0.7, Avoid = 0.9)
+
+decision1_compatibility <- function(r) {
+  ifelse(abs(r) >= decision1_thresholds[["Avoid"]], "Avoid",
+         ifelse(abs(r) >= decision1_thresholds[["Judgment"]], "Judgment", "Free"))
+}
+
+decision1_correlations <- function(original, x, spearman, links) {
+  pearson_original <- stats::cor(original)
+  pearson <- stats::cor(x)
+  ranks <- if (spearman) stats::cor(original, method = "spearman")
+  compatibility <- decision1_compatibility(pearson)
+  diag(compatibility) <- NA_character_
+  derived <- links | t(links)
+
+  # One row per pair. Keep the direction of a declared dependency separately
+  # from the symmetric statistical classification.
+  ij <- which(upper.tri(pearson), arr.ind = TRUE)
+  pairs <- data.frame(trait_1 = colnames(x)[ij[, 1]], trait_2 = colnames(x)[ij[, 2]],
+                      pearson_original = pearson_original[ij], pearson_transformed = pearson[ij])
+  if (spearman) pairs$spearman <- ranks[ij]
+  pairs$compatibility <- compatibility[ij]
+  pairs$derived <- derived[ij]
+  pairs$dependency <- ifelse(links[ij], paste(pairs$trait_1, "uses", pairs$trait_2),
+                             ifelse(t(links)[ij], paste(pairs$trait_2, "uses", pairs$trait_1), ""))
+  pairs$n <- nrow(x)
+  list(pearson_original = pearson_original, pearson = pearson, spearman = ranks,
+       compatibility = compatibility, derived = derived, pairs = pairs)
+}
+
+decision1_pca <- function(x, ids, show_pcs) {
+  fit <- stats::prcomp(x, center = TRUE, scale. = TRUE)
+  # Orient each axis consistently for the scores, loadings and correlations.
+  flip <- apply(fit$rotation, 2, function(v) sign(v[which.max(abs(v))]))
+  fit$rotation <- sweep(fit$rotation, 2, flip, "*")
+  fit$x <- sweep(fit$x, 2, flip, "*")
+  eigenvalues <- fit$sdev^2
+  proportion <- eigenvalues / sum(eigenvalues)
+  pcs <- colnames(fit$rotation)
+  variance <- data.frame(component = pcs, eigenvalue = eigenvalues,
+                         proportion = proportion, cumulative = cumsum(proportion))
+
+  # For standardized PCA, cor(trait, score) is rotation times the score SD.
+  r_pc <- sweep(fit$rotation, 2, fit$sdev, "*")
+  r_pc <- pmax(pmin(r_pc, 1), -1) # Roundoff at perfect correlation.
+  active <- proportion > .Machine$double.eps
+  r_pc[, !active] <- NA_real_
+  displayed <- pcs[seq_len(min(show_pcs, sum(active)))]
+  strength <- abs(r_pc[, displayed, drop = FALSE])
+  strongest <- max.col(strength, ties.method = "first")
+  peak <- strength[cbind(seq_len(nrow(strength)), strongest)]
+  trait_order <- rownames(r_pc)[order(strongest, -peak)]
+
+  list(variance = variance, loadings = fit$rotation, trait_correlations = r_pc,
+       displayed = displayed, trait_order = trait_order,
+       scores = data.frame(id = ids, fit$x, row.names = NULL),
+       center = fit$center, scale = fit$scale)
 }
 
 write_decision1 <- function(result) {
-  folder <- result$out_dir
-  tables <- c(list(distributions = result$distributions), result$correlations,
-              list(pca_variance = result$pca$variance, pca_loadings = result$pca$loadings,
-                   pca_scores = result$pca$scores))
+  pca <- result$pca
+  traits <- result$traits
+  # One row for every trait-component combination, including undisplayed PCs.
+  pcs <- pca$variance
+  pca_traits <- data.frame(
+    trait = rep(traits, nrow(pcs)), label = rep(unname(result$labels), nrow(pcs)),
+    scale = rep(ifelse(traits %in% result$log_vars, "log", "original"), nrow(pcs)),
+    component = rep(pcs$component, each = length(traits)),
+    correlation = as.vector(pca$trait_correlations), loading = as.vector(pca$loadings),
+    variance_percent = rep(100 * pcs$proportion, each = length(traits)),
+    cumulative_percent = rep(100 * pcs$cumulative, each = length(traits)),
+    n = result$n_complete
+  )
+  tables <- list(distributions = result$distributions, correlations = result$correlations$pairs,
+                 pca_traits = pca_traits, pca_scores = pca$scores)
   for (name in names(tables)) {
-    tab <- tables[[name]]
-    utils::write.csv(tab, file.path(folder, paste0(name, ".csv")),
-                     row.names = is.matrix(tab), fileEncoding = "UTF-8")
+    utils::write.csv(tables[[name]], file.path(result$out_dir, paste0(name, ".csv")),
+                     row.names = FALSE, fileEncoding = "UTF-8")
   }
-  saveRDS(result[names(result) != "plots"], file.path(folder, "decision1.rds"))
-
-  panels <- nrow(result$distributions)
-  columns <- decision1_panel_columns(panels)
-  side <- max(7, 3.5 + 0.47 * length(result$traits))
-  for (name in names(result$plots)) {
-    size <- switch(name,
-      distributions = c(4.5 * columns, 0.7 + 2.1 * ceiling(panels / columns)),
-      scores = c(7, 5),
-      c(side + 1, side)
-    )
-    ggplot2::ggsave(file.path(folder, paste0(name, ".png")), result$plots[[name]],
-                    width = min(48, size[1]), height = min(48, size[2]), dpi = 150, bg = "white")
-  }
+  saveRDS(result[names(result) != "plots"], file.path(result$out_dir, "decision1.rds"))
+  write_decision1_report(result)
 }

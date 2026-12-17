@@ -47,7 +47,7 @@ TreeArchi expects a tabular dataset in **CSV** format.
 - The first row must contain column names.
 - Each row represents one observation (e.g. one tree).
 
-### Required variables
+### Required variables for modelling
 
 | Argument | Description | Expected type |
 |----------|-------------|---------------|
@@ -113,31 +113,36 @@ remotes::install_github(
 vignette("treearchi-workflow", package = "TreeArchi")
 ```
 
-## Decision 1 — choose traits for your question
+## Decision 1 — trait selection
 
-After setup, run all three analyses together. The example uses the manual
-setup above.
+Which traits should you include in your analysis? Start with the manual
+setup above and explore all its traits together.
 
 ```r
-d1 <- run_treearchi_decision1(setup)
-d1$out_dir
-
-# Compare a different trait set using the same setup.
-candidate <- setdiff(setup$traits, "alpha_volume_m3")
-alternative <- run_treearchi_decision1(setup, traits = candidate)
+d1 <- run_treearchi_trait_selection(setup)
 ```
 
-Each run saves tables, figures and a numerical snapshot under `out_base`.
-Inspect `d1$plots$distributions` for skew and unusual observations.
-Use `d1$plots$correlations` to compare Pearson and Spearman correlations,
-then read `d1$plots$loadings` and `d1$plots$scores` together to see how
-traits and trees relate to the main axes of variation.
+Open `Decision_1.pdf` in `d1$out_dir`. Compare the original and logged
+densities, check how Pearson correlations change with scale and look for
+traits associated with the same principal components. The compatibility
+colours are guidance only. Consider what each trait measures and whether
+two traits share inputs by definition.
 
-Distributions use each trait's finite values. Both matrices and the
-standardised PCA use the same complete, finite rows after applying the
-setup log settings. Check `d1$n_complete` again for each subset. These
-results include size effects. Choose traits yourself using the statistics,
-the biology and measurement quality, then specify the model inputs below.
+Try a different combination without repeating data setup.
+
+```r
+selected_traits <- setdiff(setup$traits, "alpha_volume_m3")
+d1_alternative <- run_treearchi_trait_selection(setup, traits = selected_traits)
+```
+
+Each run saves the report, four CSV tables and `decision1.rds` in a new
+folder. Distributions use each trait's finite observations. Correlations
+and PCA use the same complete trees within each run. Compare
+`d1$n_complete` with `d1_alternative$n_complete` when changing traits.
+For grouped densities, optional Spearman correlations, known mathematical
+dependencies and the number of displayed PCs, see
+`?run_treearchi_trait_selection`. The previous name
+`run_treearchi_decision1()` still works and includes Spearman by default.
 
 ## Basic workflow
 

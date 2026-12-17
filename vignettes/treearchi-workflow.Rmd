@@ -3,54 +3,142 @@ title: "Getting Started with TreeArchi"
 output:
   rmarkdown::html_vignette:
     toc: true
+    toc_depth: 2
 vignette: >
   %\VignetteIndexEntry{Getting Started with TreeArchi}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
 
-```{r, include = FALSE}
-knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+<style>
+body {
+  max-width: 930px; margin: 0 auto; padding: 38px 28px 72px;
+  color: #273549; font: 17px/1.6 "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  border-top: 5px solid #8B2364; background: white;
+}
+body p, body li { max-width: 82ch; }
+h1.title, h2, h3 { color: #1D2B42; font-weight: 650; line-height: 1.24; border: 0; }
+h1.title { font-size: clamp(29px, 4vw, 40px); margin: 0 0 23px; letter-spacing: -.8px; }
+h2 { font-size: 26px; border-top: 1px solid #DCE1EB; padding-top: 26px; margin: 40px 0 14px; }
+h3 { font-size: 21px; margin: 30px 0 10px; }
+p { margin: 10px 0 16px; }
+a, a:visited { color: #3D5599; }
+a:hover { color: #8B2364; text-decoration: underline; }
+#TOC { margin: 0 0 27px; padding: 0; border: 0; background: none; }
+#TOC ul { display: flex; flex-wrap: wrap; gap: 8px 26px; list-style: none; margin: 0; padding: 0; }
+#TOC li { margin: 0; font-size: 15px; font-weight: 600; list-style: none; }
+#TOC a { text-decoration: underline; text-underline-offset: 4px; }
+.question { font-size: 20px; font-weight: 600; color: #8B2364; margin: 0 0 15px; }
+code, pre { font-family: Consolas, "Liberation Mono", monospace; }
+body pre, body pre.sourceCode { margin: 0; font-size: 14.5px; line-height: 1.55; padding: 15px 18px;
+  background: #F4F6FA; color: #233451; border: 0; border-radius: 4px; overflow-x: auto; }
+body div.sourceCode { margin: 13px 0 18px; border-left: 3px solid #B6C5E5; }
+body pre code { padding: 0; border: 0; white-space: pre; font-size: inherit; background: transparent; }
+code span.fu { color: #3D5599; font-weight: 600; }
+code span.st, code span.sc { color: #8B2364; }
+code span.at { color: #264E5D; }
+body .primary div.sourceCode { border-color: #9C1F7A; }
+body .primary pre.sourceCode { background: #FBF3F8; font-size: 16px; }
+body table { border-collapse: collapse; width: 100%; margin: 22px 0; font-size: 15px; display: table; }
+body th, body td { padding: 9px 14px; border: none; border-bottom: 1px solid #E5E9F0; }
+body th { background: #F1F4F9; color: #233451; font-weight: 600; }
+th small { display: block; font-size: 12px; color: #526174; font-weight: normal; }
+body table tr:nth-child(even) { background: #F9FAFC; }
+.table-wrap, .figure-panel { overflow-x: auto; }
+.overview { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 26px 0 20px; }
+.overview a { display: block; padding: 16px 18px; font-size: 15.5px; line-height: 1.5;
+  background: #F4F6FA; border-top: 3px solid var(--tone); text-decoration: none; color: #273549; }
+.overview strong { display: block; font-size: 18px; margin-bottom: 6px; color: var(--tone); }
+.overview a:hover { background: #EDEFF7; }
+.views { display: flex; gap: 5px; flex-wrap: wrap; margin: 14px 0 18px; }
+.views input { position: absolute; width: 1px; opacity: 0; }
+.views label { font-size: 14px; line-height: 1.4; font-weight: 600; background: #EEF2F7;
+  color: #354363; padding: 9px 15px; cursor: pointer; border-radius: 4px; }
+.views input:checked + label { background: #354363; color: white; }
+.views input:focus-visible + label { outline: 3px solid #C86B98; }
+.figure-panel { display: none; order: 1; width: 100%; padding: 8px 0; }
+.views input:checked + label + .figure-panel { display: block; }
+.figure-panel p { margin: 0; max-width: none; }
+.figure-panel img { display: block; box-sizing: border-box; margin: 0; width: 100%; min-width: 730px; max-width: none; }
+.final { padding: 14px 18px; border-left: 3px solid #9C1F7A; background: #FBF3F8; margin-top: 22px; }
+@media (max-width: 680px) {
+  body { padding: 24px 16px; font-size: 16px; }
+  .overview { grid-template-columns: 1fr; gap: 8px; }
+  .overview a { padding: 10px 14px; }
+  .views label { font-size: 13px; padding: 8px 10px; }
+}
+@media print {
+  .views { display: block; }
+  .views label, .views input { display: none; }
+  .figure-panel { display: block; break-inside: avoid; }
+  .figure-panel img { min-width: 0; }
+}
+</style>
 
-# Synthetic example data: 200 trees with AmazonFACE column names.
-# Not real research data.
+```{r synthetic, include=FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", message = FALSE,
+                      fig.width = 10.4, fig.height = 9, dpi = 145, out.width = "100%")
+if (capabilities("cairo")) knitr::opts_chunk$set(dev.args = list(type = "cairo"))
+# This simulation illustrates the workflow only. All parameters are invented.
 set.seed(1)
 n <- 200
-size  <- rnorm(n)
-crown <- 0.6 * size + 0.8 * rnorm(n)
-angle <- rnorm(n)
-e <- function(s) rnorm(n, 0, s)
+example <- local({
+  size <- rnorm(n)
+  spread <- rnorm(n)
+  habit <- rnorm(n)
+  noise <- function(sd) rnorm(n, sd = sd)
 
-example <- data.frame(
-  tls_id            = sprintf("%03d", seq_len(n)),
-  genus             = sample(c("Eschweilera", "Protium", "Licania", "Pouteria"), n, TRUE),
-  dbh_m             = round(exp(-1.6 + 0.45 * size + e(0.10)), 3),
-  tree_height_m     = round(exp(3.0 + 0.25 * size + e(0.12)), 2),
-  tree_vol_m3       = round(exp(-0.5 + 1.2 * size + e(0.15)), 3),
-  projected_area_m2 = round(exp(3.5 + 0.9 * crown + e(0.20)), 1),
-  alpha_volume_m3   = round(exp(5.0 + 0.5 * size + 0.9 * crown + e(0.20)), 1),
-  csh_raw           = round(exp(2.4 + 0.2 * size + 0.4 * angle + e(0.20)), 2),
-  branch_len        = round(exp(4.5 + 0.5 * size + 0.5 * crown + e(0.20)), 1),
-  sba_degrees       = round(50 + 10 * angle + e(8), 1)
-)
+  dbh <- round(0.32 * exp(0.47 * size + noise(0.12)), 3)
+  height <- round(6 + 36 * plogis(0.65 * size + noise(0.36)), 2)
+  start <- round(height * plogis(0.15 - 0.40 * habit + noise(0.35)), 2)
+  depth <- round(height - start, 2)
+  width <- 8 * exp(0.24 * size + 0.20 * spread + noise(0.09))
+  area <- pi * (width / 2)^2 * plogis(1.3 + noise(0.55))
+  angle1 <- round(50 + 9 * habit + noise(5), 1)
+  angle2 <- round(43 + 6 * habit + noise(6), 1)
+
+  data.frame(
+    tls_id = sprintf("%03d", seq_len(n)),
+    genus = sample(c("Eschweilera", "Protium", "Licania", "Pouteria"), n, TRUE),
+    plot = sample(paste0("P", 1:6), n, TRUE),
+    dbh_m = dbh,
+    tree_height_m = height,
+    tree_vol_m3 = round(0.40 * dbh^2 * height * exp(noise(0.15)), 3),
+    projected_area_m2 = round(area, 1),
+    alpha_volume_m3 = round(0.48 * area * depth * exp(noise(0.18)), 1),
+    cd_raw = round(width, 2),
+    csh_raw = start,
+    ch_raw = depth,
+    branch_len = round(110 * exp(0.54 * size + 0.28 * spread + noise(0.28)), 1),
+    sbr = round(0.09 * dbh * exp(noise(0.24)), 3),
+    sbl = round(0.36 * width * exp(noise(0.18)), 2),
+    sbd = round(0.42 * exp(0.12 * size - 0.17 * habit + noise(0.24)), 2),
+    sba_degrees = angle1,
+    ba2 = angle2,
+    bar = round(angle2 / angle1, 3),
+    dhr = round(dbh / height, 5)
+  )
+})
+example$alpha_volume_m3[c(36, 119)] <- NA
+example$sbd[82] <- NA
 
 data_path <- tempfile(fileext = ".csv")
-out_base  <- tempfile()
+out_base <- tempfile()
 write.csv(example, data_path, row.names = FALSE)
 ```
 
-TreeArchi helps you study how tree architectural traits relate to each
-other once tree size is taken into account. The workflow has four steps:
+TreeArchi provides a framework for exploring relationships between tree
+architectural traits through a series of analytical decisions, combining
+statistical results with biological knowledge.
 
-1. **Set up your data**
-2. **Choose traits (Decision 1)** using distributions, correlations and PCA
-3. Fit size-controlled models
-4. Interpret the relationships
+This guide demonstrates the workflow using a synthetic dataset of
+`r nrow(example)` trees.
 
-## 1. Install
+## Installation
 
-```{r, eval = FALSE}
+```{r install, eval=FALSE}
 install.packages("remotes")
+
 remotes::install_github(
   "ESillfors/TreeArchi",
   ref = "TreeArchi-v0.2.0",
@@ -58,263 +146,352 @@ remotes::install_github(
 )
 ```
 
-```{r}
+```{r load}
 library(TreeArchi)
 ```
 
-## 2. Your data
+## Data setup
 
-Use a CSV file with one row per tree and one column per trait. Extra
-columns, such as tree ID, genus or plot, can stay in the file.
+<div class="question">How do I prepare my data for analysis?</div>
 
-```{r, echo = FALSE}
-knitr::kable(head(example[, c("tls_id", "genus", "dbh_m", "tree_height_m",
-                              "projected_area_m2", "sba_degrees")], 5))
+Prepare a CSV file with one row per tree and one column per trait.
+Additional information, such as tree identity, genus and sampling plot,
+can be included. Here are a few columns from the synthetic example.
+
+<div class="table-wrap">
+
+```{r preview, echo=FALSE}
+columns <- c("tls_id", "genus", "dbh_m", "tree_height_m", "projected_area_m2")
+heads <- c("Tree ID", "Genus", "DBH (m)", "Tree height (m)", "Projected crown area (m²)")
+knitr::kable(head(example[columns], 4), format = "html", escape = FALSE,
+             col.names = paste0(heads, "<small>", columns, "</small>"))
 ```
 
-- Column names must be unique.
-- Decimals can be written with a point or a comma. Do not use thousands separators.
-- Columns can be separated by commas or semicolons.
+</div>
 
-## 3. Set up your data
+### Choose your setup method
 
-Tell TreeArchi which columns are traits, which traits are log-transformed
-and how they are named in figures.
+Choose **one** of the three options below. Each creates the same kind
+of setup object for the rest of the workflow.
 
-Choose **one** setup method. You can enter the settings manually (Option A),
-choose them interactively (Option B), or use the AmazonFACE preset. Then
-go straight to Section 4.
+**Option A — Manual setup**
 
-**Option A: write the settings (recommended).** The settings stay in your
-script, so the analysis can be repeated exactly.
+Replace these two paths with your CSV file and results folder.
 
-```{r}
+```{r paths, eval=FALSE}
+data_path <- "path/to/your/data.csv"
+out_base  <- "path/to/results"
+```
+
+Match the names on the left to your columns. The labels on the right
+will appear in the figures.
+
+```{r manual}
+labels <- c(
+  dbh_m             = "DBH (m)",
+  tree_height_m     = "Tree height (m)",
+  tree_vol_m3       = "Tree volume (m³)",
+  projected_area_m2 = "Projected crown area (m²)",
+  alpha_volume_m3   = "Alpha volume (m³)",
+  cd_raw            = "Crown diameter (m)",
+  csh_raw           = "Crown start height (m)",
+  ch_raw            = "Crown depth (m)",
+  branch_len        = "Total branch length (m)",
+  sbr               = "Stem–branch radius (m)",
+  sbl               = "Stem–branch length (m)",
+  sbd               = "Stem–branch distance (m)",
+  sba_degrees       = "Stem Branch angle (°)",
+  ba2               = "Second Branch angle (°)",
+  bar               = "Branch angle ratio",
+  dhr               = "DBH / height"
+)
+
+traits <- names(labels)
+raw_traits <- c("sba_degrees", "ba2", "bar", "dhr")
+
 setup <- setup_treearchi_data(
   data_path = data_path,
-  out_base  = out_base,
-  traits = c("projected_area_m2", "tree_vol_m3", "tree_height_m",
-             "alpha_volume_m3", "csh_raw", "branch_len", "sba_degrees"),
-  log_vars = c("projected_area_m2", "tree_vol_m3", "tree_height_m",
-               "alpha_volume_m3", "csh_raw", "branch_len"),
-  labels = c(projected_area_m2 = "Projected crown area (m²)",
-             tree_vol_m3       = "Tree volume (m³)",
-             tree_height_m     = "Tree height (m)",
-             alpha_volume_m3   = "Alpha volume (m³)",
-             csh_raw           = "Crown start height (m)",
-             branch_len        = "Total branch length (m)",
-             sba_degrees       = "Stem–branch angle (°)"),
+  out_base = out_base,
+  traits = traits,
+  log_vars = setdiff(traits, raw_traits),
+  labels = labels,
   id_col = "tls_id"
 )
 ```
 
-**Option B: choose from lists.** TreeArchi asks for the file, the traits,
-the log-transformed traits, the labels and the output folder, and prints
-the matching Option A command for your script.
+**Option B — Interactive setup**
 
-```{r, eval = FALSE}
+Select your data and analysis settings through interactive menus.
+
+```{r interactive, eval=FALSE}
 setup <- select_treearchi_data()
 ```
 
-**Why log-transform?** Size traits such as volume, height and crown area
-grow multiplicatively and are right-skewed; on the log scale their
-relationships are closer to linear. Angles and ratios are usually kept on
-their original scale. TreeArchi keeps your data unchanged and only records
-which traits are log-transformed in later analyses.
+**Option C — AmazonFACE preset**
 
-**Shortcut for AmazonFACE-style data.** If your columns use the AmazonFACE
-names, the preset fills in the traits, labels and log settings. You can
-still choose a subset.
+Use predefined trait labels and transformation settings if your columns
+follow the AmazonFACE naming conventions.
 
-```{r, eval = FALSE}
-setup <- setup_treearchi_data(data_path, out_base, preset = "amazonface")
-
+```{r preset, eval=FALSE}
 setup <- setup_treearchi_data(
-  data_path, out_base, preset = "amazonface",
-  traits = c("dbh_m", "tree_height_m", "tree_vol_m3", "sba_degrees")
+  data_path = "path/to/your/data.csv",
+  out_base = "path/to/results",
+  preset = "amazonface"
 )
 ```
 
-## 4. Check your data
+Natural logs can make allometric relationships between positive metric
+traits easier to see. Angles and ratios may be more informative on their
+original scale. **Your original data remain unchanged.** Setup records
+which transformations to apply during analysis.
 
-```{r}
-setup$n_complete
+### Check your data
+
+```{r check, results='hide'}
 setup$trait_summary
+setup$n_complete
 ```
 
-Before continuing, check that:
+Check for realistic ranges, missing observations and variation in every
+trait. The setup folder contains a detailed `DATA_CHECK.txt` report.
 
-- no trait has many missing values,
-- no trait is constant,
-- the minimum and maximum values are in the expected units (for example,
-  tree height in metres).
+## Decision 1: Trait selection
 
-TreeArchi stops if a value cannot be read as a number or if a
-log-transformed trait has zero or negative values.
+<div class="question">Which traits should I include in my analysis?</div>
 
-Each setup run creates its own folder in `out_base` with four files:
+Start with a broad set of architectural traits and explore their statistical
+relationships. One command gives you three complementary views.
 
-| File | Content |
-|---|---|
-| `DATA_CHECK.txt` | what was read and checked |
-| `trait_summary.csv` | missing values and ranges per trait |
-| `setup.R` | the command that repeats this setup |
-| `setup.rds` | the setup object |
+<div class="primary">
 
-## 5. Decision 1 — which traits should you carry forward?
-
-Suppose you want to relate projected crown area to total branch length.
-Would measuring the crown in three dimensions add useful information?
-Use one command to examine this question from three angles.
-
-```{r decision1, message = FALSE}
-d1 <- run_treearchi_decision1(setup)
+```{r decision1}
+d1 <- run_treearchi_trait_selection(setup)
 ```
 
-This runs all three analyses on the traits you chose during setup. The
-examples below use the **synthetic trees** from Option A. Each call saves
-the figures (PNG), tables (CSV) and numerical results (`decision1.rds`)
-in a new folder. Use `d1$out_dir` to find it.
+</div>
 
-### Read the distributions
-
-```{r distributions, fig.width = 7.5, fig.height = 12.5, dpi = 160, out.width = "100%", fig.alt = "Histograms of the seven traits. Six are compared on their original and natural log scales. Stem-branch angle stays on its original scale."}
-d1$plots$distributions
+```{=html}
+<div class="overview">
+<a href="#distributions" style="--tone:#4766AD"><strong>Distributions</strong>Compare trait distributions and the effects of log transformations.</a>
+<a href="#correlations" style="--tone:#982C70"><strong>Correlations</strong>Identify strongly correlated traits and compare scales.</a>
+<a href="#pca" style="--tone:#664B97"><strong>PCA</strong>Identify traits that load strongly on the same principal components.</a>
+</div>
 ```
 
-Start with the units and range. Here, a few trees have much larger alpha
-volumes than most of the sample. The natural log (ln) brings that long
-right tail closer to the centre. Stem–branch angle stays in degrees.
-Check extreme values against the original measurements before deciding
-whether they are errors or unusual trees.
+Open `Decision_1.pdf` in the folder shown by `d1$out_dir` for the full
+report. In this guide, use the tabs to switch between figures.
 
-Each histogram uses all finite values for that trait. The table
-`d1$distributions` gives counts, missing values, quartiles and other
-summaries for each scale. For the next two analyses, TreeArchi applies
-the requested logs once and uses the same trees with finite values for
-**every** selected trait. Here that leaves **`r d1$n_complete` of
-`r d1$n_obs` trees**. You need at least three such trees and at least
-two traits. Every selected trait must vary in this sample. No values
-are imputed.
+### Distributions {#distributions}
 
-### Compare the correlation matrices
+Compare the original and log scales. For example, a few large trees give
+tree volume a long right tail. The log scale brings those values closer
+together. Each dashed line marks a median.
 
-```{r correlations, fig.width = 7.5, fig.height = 6.5, dpi = 160, out.width = "100%", fig.alt = "Pearson and Spearman correlations for all seven traits. Alpha volume and total branch length have a strong positive association by both measures."}
+```{r panel-helper, include=FALSE}
+# Show consecutive pairs of panels from the same density figure.
+density_view <- function(indices) {
+  p <- d1$plots$distributions
+  p$data <- p$data[p$data$panel %in% levels(p$data$panel)[indices], ]
+  p
+}
+```
+
+<div class="views" role="group" aria-label="densities">
+
+```{=html}
+<input type="radio" name="densities" id="densities0" checked><label for="densities0">Tree dimensions</label>
+```
+
+<div class="figure-panel">
+
+```{r densities0, echo=FALSE, fig.height=9, fig.alt='Original and logged densities of DBH, tree height, tree volume and projected crown area.'}
+density_view(1:8)
+```
+
+</div>
+
+```{=html}
+<input type="radio" name="densities" id="densities1"><label for="densities1">Crown dimensions</label>
+```
+
+<div class="figure-panel">
+
+```{r densities1, echo=FALSE, fig.height=9, fig.alt='Original and logged distributions of alpha volume, diameter, crown start height and crown depth.'}
+density_view(9:16)
+```
+
+</div>
+
+```{=html}
+<input type="radio" name="densities" id="densities2"><label for="densities2">Branch dimensions</label>
+```
+
+<div class="figure-panel">
+
+```{r densities2, echo=FALSE, fig.height=9, fig.alt='Original and logged distributions of branch length, stem-branch radius, length and distance.'}
+density_view(17:24)
+```
+
+</div>
+
+```{=html}
+<input type="radio" name="densities" id="densities3"><label for="densities3">Angles and ratios</label>
+```
+
+<div class="figure-panel">
+
+```{r densities3, echo=FALSE, fig.height=5.6, fig.alt='Densities of angles and ratios on the original scale.'}
+density_view(25:28)
+```
+
+</div>
+
+</div>
+
+### Correlations {#correlations}
+
+Pearson correlations near +1 or −1 indicate strong linear relationships
+in the same or opposite directions. Compare the same pair across scales.
+The matrices and PCA use the same **`r d1$n_complete` of `r d1$n_obs` trees**.
+The other `r d1$n_obs - d1$n_complete` trees have missing measurements.
+Their available values still contribute to the distributions.
+
+<div class="views" role="group" aria-label="correlations">
+
+```{=html}
+<input type="radio" name="correlations" id="correlations0" checked><label for="correlations0">Original scale</label>
+```
+
+<div class="figure-panel">
+
+```{r correlations0, echo=FALSE, fig.height=10.8, fig.alt='Lower triangle of the Pearson correlation matrix on the original scale.'}
+d1$plots$pearson_original
+```
+
+</div>
+
+```{=html}
+<input type="radio" name="correlations" id="correlations1"><label for="correlations1">Analysis scale</label>
+```
+
+<div class="figure-panel">
+
+```{r correlations1, echo=FALSE, fig.height=10.8, fig.alt='Pearson correlations for the same trees after applying the selected log transformations.'}
 d1$plots$correlations
 ```
 
-Read the same pair on opposite sides of the diagonal.
+</div>
 
-- **Below** the diagonal, Pearson's correlation describes the strength
-  and direction of a linear relationship on the analysis scale.
-- **Above** the diagonal, Spearman's correlation compares ranks. It can
-  capture a consistently increasing or decreasing relationship that curves.
-
-For alpha volume and total branch length, the two values are
-**`r round(d1$correlations$pearson["alpha_volume_m3", "branch_len"], 2)`**
-and **`r round(d1$correlations$spearman["alpha_volume_m3", "branch_len"], 2)`**.
-Both are close to +1, so trees with greater alpha volume tend to have
-longer branches in total. Near −1 the traits move in opposite directions.
-Near zero, inspect the pair for other patterns, such as a U-shaped
-relationship. If the two measures disagree, look for curvature, unusual
-trees or groups in a scatterplot.
-
-The full matrices are in `d1$correlations$pearson` and
-`d1$correlations$spearman`. **Tree size can drive both traits.** These
-correlations describe the observed trees before any size control.
-
-### Read the PCA alongside the correlations
-
-Principal component analysis (PCA) summarises how traits vary together.
-TreeArchi centres each trait and divides it by its standard deviation so
-that a change of units does not give one trait more weight.
-
-```{r loadings, fig.width = 7.5, fig.height = 4.5, dpi = 160, out.width = "100%", fig.alt = "Trait weights on each principal component. Several size and crown traits have similar weights on PC1. Crown start height and branch angle stand out on PC2."}
-d1$plots$loadings
+```{=html}
+<input type="radio" name="correlations" id="correlations2"><label for="correlations2">Compatibility</label>
 ```
 
-Read one column at a time. The percentage is the share of total variation
-summarised by that component. A **loading** is the weight of a standardised
-trait. Large absolute weights identify the traits that define the axis.
-Like signs mean those traits contribute in the same direction. Opposite
-signs indicate a contrast. All signs on an axis can flip together without
-changing the interpretation.
+<div class="figure-panel">
 
-Here, alpha volume and total branch length have similar weights on PC1,
-along with tree volume and height. This supports the idea that they share
-a size-related pattern. Crown start height and stem–branch angle stand out
-on PC2. An angle can therefore add a distinct aspect of architecture even
-if it contributes little to PC1.
+```{r correlations2, echo=FALSE, fig.height=10.8, fig.alt='Pairwise compatibility classes based on absolute Pearson correlations after transformation.'}
+d1$plots$compatibility
+```
 
-```{r scores, fig.width = 7.5, fig.height = 4.8, dpi = 160, out.width = "100%", fig.alt = "Each synthetic tree plotted by its scores on the first two principal components."}
+</div>
+
+</div>
+
+The compatibility view uses the absolute Pearson correlation after the
+chosen transformations. **Free**, **Judgment** and **Avoid** are prompts
+for discussion. Even a weak correlation can hide a mathematical link,
+as when DBH is used to calculate DBH / height. You can flag known
+calculations with `derived_from` (see `?run_treearchi_trait_selection`).
+
+### Principal component analysis {#pca}
+
+PCA summarises how the standardised traits vary together. Read down each
+column. Large absolute correlations identify traits closely associated
+with that component. Similar signs indicate a shared direction of
+variation and opposite signs indicate a contrast. The percentage shows
+how much variation the component explains.
+
+<div class="views" role="group" aria-label="pca">
+
+```{=html}
+<input type="radio" name="pca" id="pca0" checked><label for="pca0">Trait–PC correlations</label>
+```
+
+<div class="figure-panel">
+
+```{r pca0, echo=FALSE, fig.height=8.6, fig.alt='Correlations of the traits with individual tree scores on the first six principal components.'}
+d1$plots$trait_pc
+```
+
+</div>
+
+```{=html}
+<input type="radio" name="pca" id="pca1"><label for="pca1">Scree plot</label>
+```
+
+<div class="figure-panel">
+
+```{r pca1, echo=FALSE, fig.height=5.5, fig.alt='Percentage of total variance explained by each principal component.'}
+d1$plots$scree
+```
+
+</div>
+
+```{=html}
+<input type="radio" name="pca" id="pca2"><label for="pca2">Tree scores</label>
+```
+
+<div class="figure-panel">
+
+```{r pca2, echo=FALSE, fig.height=6, fig.alt='Individual tree scores on the first two principal components.'}
 d1$plots$scores
 ```
 
-Each point is a tree. **Scores** locate it along the combinations of traits
-shown above. Nearby trees have similar scores on these two axes. Together,
-the axes capture **`r round(100 * d1$pca$variance$cumulative[2], 1)`%** of
-the variation, so trees can still differ on later axes. Use
-`d1$pca$scores` to trace an isolated point back to its ID, and
-`d1$pca$loadings` and `d1$pca$variance` to examine other axes.
+</div>
 
-### Try a different subset with the same setup
+</div>
 
-If your question focuses on projected area and branching, try leaving
-out alpha volume while keeping total branch length. This is a choice
-about what you want to measure. A high correlation alone cannot make it.
+The scree plot compares components. In the score plot, nearby trees have
+similar scores on the first two axes. These axes capture
+`r sprintf("%.1f%%", 100 * d1$pca$variance$cumulative[2])` of total variation,
+so trees can still differ on other axes.
 
-```{r comparison, message = FALSE}
-candidate <- setdiff(setup$traits, "alpha_volume_m3")
-alternative <- run_treearchi_decision1(setup, traits = candidate)
+### Select representative traits
+
+<div class="question">Which traits provide meaningful and complementary biological information?</div>
+
+```{r interpretation, include=FALSE}
+r <- d1$correlations$pearson
+pc <- d1$pca$trait_correlations
+fmt <- function(x) sprintf("%.2f", x)
 ```
 
-```{r compare-runs, echo = FALSE}
-runs <- list(d1, alternative)
-knitr::kable(data.frame(
-  Subset = c("All setup traits", "Without alpha volume"),
-  Traits = vapply(runs, function(x) length(x$traits), integer(1)),
-  Trees = vapply(runs, function(x) x$n_complete, numeric(1)),
-  PC1 = vapply(runs, function(x) sprintf("%.1f%%", 100 * x$pca$variance$proportion[1]), character(1)),
-  PC2 = vapply(runs, function(x) sprintf("%.1f%%", 100 * x$pca$variance$proportion[2]), character(1))
-))
-```
+In these synthetic trees, projected crown area and crown diameter are
+strongly correlated after logging (**r = `r fmt(r["projected_area_m2", "cd_raw"])`**).
+Both track PC1 closely (correlations of
+`r fmt(pc["projected_area_m2", "PC1"])` and `r fmt(pc["cd_raw", "PC1"])`).
+Stem–branch angle tracks PC2 instead
+(`r fmt(pc["sba_degrees", "PC2"])`).
 
-Both runs use the same trees here. With missing data, dropping a trait
-can bring trees back into the analysis. Compare the IDs in the two score
-tables before attributing changes to the subset. Compare which traits
-define the axes, too. The percentages describe different sets of traits,
-so a larger PC1 percentage does not make a subset better.
+For a question about horizontal canopy cover, you might retain projected
+crown area and leave out diameter. Branch angle adds information about
+branch orientation. Try a set focused on cover, tree stature and branching
+without repeating data setup.
 
-`alternative` contains all three sets of results. You can try another
-combination from `setup$traits` without rereading the CSV or changing
-`setup` or `d1`. In a new R session, reload the saved setup with
-`setup <- readRDS("path/to/setup.rds")`.
-
-**You make the final selection.** If the question concerns three-dimensional
-crown structure, alpha volume may be essential even when it tracks total
-branch length closely. Consider what each trait measures, how reliably
-it was measured, and whether two traits share inputs by definition.
-Record your chosen names and reasons in your script. TreeArchi applies
-no automatic cut-off and leaves the model inputs to you.
-
-## 6. Fit a model
-
-The example below illustrates a separate modelling choice. Supply the
-response, size control and predictors for your own question explicitly.
-
-```{r, eval = FALSE}
-res <- run_treearchi_mlr(
-  data_path = data_path,
-  out_base = out_base,
-  response_var = "projected_area_m2",
-  forced_var = "tree_vol_m3",
-  predictor_vars = c("tree_height_m", "alpha_volume_m3", "csh_raw", "branch_len"),
-  random_effect_var = "genus",
-  id_col = "tls_id",
-  analysis_tag = "BASIC_MLR"
+```{r alternative}
+selected_traits <- c("projected_area_m2", "tree_height_m", "dbh_m",
+                     "branch_len", "sba_degrees")
+d1_alternative <- run_treearchi_trait_selection(
+  setup,
+  traits = selected_traits
 )
 ```
 
-> **Current limitation.** `run_treearchi_mlr()` reads the CSV file itself
-> and uses its own log-transformation rules; it does not yet use the
-> settings from `setup_treearchi_data()`. This will be connected in a later
-> version.
+The alternative includes `r d1_alternative$n_complete` complete trees,
+compared with `r d1$n_complete` before. When samples change, check which
+trees enter the comparison. Each run has its own output folder.
+
+<div class="final">
+<strong>You make the final selection.</strong> Consider what each trait measures,
+how reliably it was measured and whether it answers your biological question.
+Shared variation may also reflect differences in tree size.
+</div>
