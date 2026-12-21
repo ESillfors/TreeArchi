@@ -12,7 +12,8 @@ collect_treearchi_sensitivity_effects(sensitivity_dir, out_file = NULL)
 \item{out_file}{Optional output CSV path.}
 }
 \value{
-Data frame of collected local effects.
+Data frame of collected local effects including se, lower, upper,
+focal_original and partner_original from the group fits.
 }
 \description{
 Collect TreeArchi sensitivity local effects

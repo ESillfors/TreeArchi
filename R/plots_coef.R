@@ -214,7 +214,7 @@ coef_plot_lmm <- function(model, model_name, out_dir, labels_map, dat = NULL, re
     ) +
 
     ggplot2::guides(
-      shape = ggplot2::guide_legend(nrow = 1, override.aes = list(size = 3.5)),
+      shape = ggplot2::guide_legend(nrow = 1),
       fill  = ggplot2::guide_legend(
         nrow = 1,
         override.aes = list(shape = c(21, 23, 22, 24, 21, 25), size = 3.5)

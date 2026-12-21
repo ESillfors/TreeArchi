@@ -3,7 +3,8 @@
 #' @param sensitivity_dir Sensitivity output directory.
 #' @param out_file Optional output CSV path.
 #'
-#' @return Data frame of collected local effects.
+#' @return Data frame of collected local effects including se, lower, upper,
+#'   focal_original and partner_original from the group fits.
 #' @export
 collect_treearchi_sensitivity_effects <- function(
     sensitivity_dir,
@@ -28,7 +29,7 @@ collect_treearchi_sensitivity_effects <- function(
   read_one <- function(path) {
 
     x <- tryCatch(
-      utils::read.csv(path, stringsAsFactors = FALSE),
+      utils::read.csv(path, stringsAsFactors = FALSE, colClasses = c(group_level = "character")),
       error = function(e) NULL
     )
 
@@ -40,7 +41,16 @@ collect_treearchi_sensitivity_effects <- function(
       return(NULL)
     }
 
+    x <- sensitivity_values(x)
     x$source_file <- path
+    # New runs record exact proportions and group identifiers, including
+    # names that cannot be reconstructed from a sanitised directory name.
+    meta <- file.path(dirname(dirname(dirname(path))), "SCENARIO.csv")
+    if (file.exists(meta)) {
+      scenario <- utils::read.csv(meta, colClasses = c(target_group = "character"))
+      for (key in names(scenario)) x[[key]] <- scenario[[key]]
+      return(x)
+    }
 
     path_parts <- strsplit(
       normalizePath(path, winslash = "/", mustWork = FALSE),
@@ -160,4 +170,38 @@ collect_treearchi_sensitivity_effects <- function(
   )
 
   out
+}
+
+clean_text <- function(x) {
+  x <- as.character(x)
+  x <- tolower(x)
+  x <- gsub("^log_", "", x)
+  x <- gsub("_", " ", x)
+  x <- gsub("\\.", " ", x)
+  x <- gsub("\\([^\\)]*\\)", "", x)
+  x <- gsub("\\[[^\\]]*\\]", "", x)
+  x <- gsub("\\s+", " ", x)
+  trimws(x)
+}
+
+is_forbidden_trim_var <- function(x, exclude_trim_vars) {
+  x_clean <- clean_text(x)
+  x_raw <- as.character(x)
+
+  x_raw %in% exclude_trim_vars |
+    grepl("projected", x_clean) |
+    grepl("^cd raw$|^cd$|crown diameter", x_clean)
+}
+
+sensitivity_values <- function(x) {
+  fields <- c("local_beta", "se", "lower", "upper", "focal_original", "partner_original")
+  for (field in intersect(fields, names(x))) x[[field]] <- as.numeric(as.character(x[[field]]))
+  x
+}
+
+save_case_effects <- function(dat, cases, out_dir, name) {
+  keys <- c("target_group", "trim_var", "trim_tail", "focal_var", "partner_var")
+  if ("trim_prop" %in% names(cases)) keys <- c(keys, "trim_prop")
+  cells <- dplyr::semi_join(dat, cases, by = keys)
+  safe_write_csv(cells, file.path(out_dir, paste0(name, "_CASE_EFFECTS.csv")))
 }

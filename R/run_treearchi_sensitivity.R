@@ -21,8 +21,10 @@
 #' @param convergence_top_n Number of top convergence cases per interaction.
 #' @param random_effect_var Random effect variable.
 #' @param id_col ID column.
-#' @param quadratic_vars Quadratic variables.
-#' @param interaction_pairs Interaction pairs.
+#' @inheritParams run_treearchi_group_mlr
+#' @details Every scenario refits the same selected terms and group slopes.
+#'   The collected effects include conditional standard errors, intervals
+#'   and reference values in the original measurement units.
 #' @param analysis_tag Analysis tag.
 #' @param run_diagnostics Logical.
 #' @param output_level Either "focused" or "full". Focused draws only top-case figures.
@@ -37,7 +39,7 @@ run_treearchi_sensitivity <- function(
     out_base,
     response_var,
     group_var,
-    predictor_vars,
+    predictor_vars = NULL,
     trim_vars,
     target_groups = NULL,
     trim_props = c(0, 0.10, 0.20, 0.30),
@@ -48,8 +50,10 @@ run_treearchi_sensitivity <- function(
     convergence_top_n = 5,
     random_effect_var = "genus",
     id_col = "tls_id",
-    quadratic_vars = NULL,
-    interaction_pairs = NULL,
+    selected_terms,
+    group_slopes = NULL,
+    group_extra_terms = character(),
+    lmh_within_group = TRUE,
     analysis_tag = "SENSITIVITY",
     run_diagnostics = TRUE,
     output_level = c("focused", "full"),
@@ -59,6 +63,10 @@ run_treearchi_sensitivity <- function(
 ) {
 
   output_level <- match.arg(output_level)
+  spec <- group_spec(selected_terms, group_slopes, group_extra_terms)
+  if (any(!is.finite(trim_props)) || any(trim_props < 0 | trim_props >= 1)) {
+    stop("Trimming proportions must be in [0, 1).")
+  }
 
   if (!file.exists(data_path)) {
     stop("File not found: ", data_path, call. = FALSE)
@@ -78,6 +86,7 @@ run_treearchi_sensitivity <- function(
     response_var,
     group_var,
     predictor_vars,
+    spec$main,
     trim_vars,
     random_effect_var,
     id_col
@@ -109,15 +118,8 @@ run_treearchi_sensitivity <- function(
     )
   }
 
-  run_timestamp <- format(Sys.time(), "%Y%m%d_%H%M%S")
-
-  out_root <- file.path(
-    out_base,
-    paste0(analysis_tag, "_", run_timestamp)
-  )
-
-  dir.create(out_root, recursive = TRUE, showWarnings = FALSE)
-
+  dir.create(out_base, recursive = TRUE, showWarnings = FALSE)
+  out_root <- new_run_directory(out_base, safe_filename(analysis_tag, 30))
   dir_raw_runs <- file.path(out_root, "raw_model_runs")
   dir_lineplots <- file.path(out_root, "lineplots")
   dir_convergence <- file.path(out_root, "convergence_ranking")
@@ -146,15 +148,11 @@ run_treearchi_sensitivity <- function(
       paste0("Convergence top n: ", convergence_top_n),
       paste0("Random effect variable: ", random_effect_var),
       paste0("ID column: ", id_col),
-      paste0("Quadratic vars: ", ifelse(is.null(quadratic_vars), "none", paste(quadratic_vars, collapse = ", "))),
-      paste0(
-        "Interaction pairs: ",
-        ifelse(
-          is.null(interaction_pairs) || length(interaction_pairs) == 0,
-          "none",
-          paste(vapply(interaction_pairs, paste, collapse = ":", FUN.VALUE = character(1)), collapse = ", ")
-        )
-      ),
+      paste("Selected terms", paste(spec$terms, collapse = ", ")),
+      paste("Group slopes", paste(spec$slopes, collapse = ", ")),
+      paste("Group extra terms", paste(spec$extra, collapse = ", ")),
+      paste("lmh_within_group =", lmh_within_group),
+      "Within-group levels mix differences in relationships with differences in size distributions.",
       paste0("Output level: ", output_level),
       paste0("Top n: ", top_n),
       paste0("Create summary outputs: ", create_summary_outputs),
@@ -198,7 +196,7 @@ run_treearchi_sensitivity <- function(
             as.numeric(gsub(",", ".", dat_i[[trim_var_i]]))
           )
 
-          target_idx <- dat_i[[group_var]] == target_group_i &
+          target_idx <- !is.na(dat_i[[group_var]]) & dat_i[[group_var]] == target_group_i &
             is.finite(dat_i[[trim_var_i]])
 
           n_before_target <- sum(target_idx, na.rm = TRUE)
@@ -255,11 +253,14 @@ run_treearchi_sensitivity <- function(
 
           run_dir <- file.path(
             dir_raw_runs,
-            safe_filename(run_id, max_chars = 120)
+            sprintf("run_%04d", run_i)
           )
 
           dir.create(run_dir, recursive = TRUE, showWarnings = FALSE)
 
+          safe_write_csv(data.frame(target_group = target_group_i, trim_var = trim_var_i,
+                                    trim_tail = trim_tail_i, trim_prop = trim_prop_i),
+                         file.path(run_dir, "SCENARIO.csv"))
           trimmed_path <- file.path(run_dir, "DATA_TRIMMED.csv")
 
           utils::write.csv(
@@ -279,8 +280,8 @@ run_treearchi_sensitivity <- function(
                 group_reference = group_reference,
                 random_effect_var = random_effect_var,
                 id_col = id_col,
-                quadratic_vars = quadratic_vars,
-                interaction_pairs = interaction_pairs,
+                selected_terms = selected_terms, group_slopes = group_slopes,
+                group_extra_terms = group_extra_terms, lmh_within_group = lmh_within_group,
                 analysis_tag = "sens",
                 run_diagnostics = run_diagnostics,
                 make_coef_plot = FALSE,
@@ -354,7 +355,8 @@ run_treearchi_sensitivity <- function(
     } else {
       effects_tbl <- collect_result
 
-      top_result <- tryCatch(
+      has_pairs <- any(effects_tbl$effect_type == "interaction")
+      top_result <- if (has_pairs) tryCatch(
         {
           select_treearchi_sensitivity_top_cases(
             effects_tbl = effects_tbl,
@@ -375,7 +377,7 @@ run_treearchi_sensitivity <- function(
         top_cases <- top_result
       }
 
-      if (isTRUE(make_convergence_ranking) && !is.null(reference_group)) {
+      if (has_pairs && isTRUE(make_convergence_ranking) && !is.null(reference_group)) {
 
         convergence_dir <- dir_convergence
 
@@ -404,7 +406,7 @@ run_treearchi_sensitivity <- function(
         }
       }
 
-      if (isTRUE(redraw_lineplots)) {
+      if (has_pairs && isTRUE(redraw_lineplots)) {
 
         lineplot_dir <- dir_lineplots
 
@@ -434,8 +436,10 @@ run_treearchi_sensitivity <- function(
     }
   }
 
+  run_info <- readLines(run_info_file, warn = FALSE)
   base::writeLines(
     c(
+      run_info,
       "",
       "Run completed:",
       paste0("Finished: ", Sys.time()),

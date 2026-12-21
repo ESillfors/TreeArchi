@@ -1,921 +1,120 @@
-#' Run group-specific TreeArchi MLR workflow
+#' Compare groups using a selected TreeArchi model
+#'
+#' Refits the selected terms once with a group intercept and specified
+#' group interactions. No model selection is performed. Group differences
+#' use pooled tertile means and the unweighted mean of the groups.
+#' Intervals are conditional on selection. A cell with fewer than three
+#' observations is marked as extrapolation.
 #'
 #' @inheritParams run_treearchi_sensitivity
+#' @param predictor_vars Optional additional predictor columns for matching
+#'   the complete-case sample. The selected main effects are included automatically.
+#' @param selected_terms Required vector of fixed-effect labels from the main
+#'   model or path to its selected_terms.csv.
+#' @param group_slopes Main effects with group-specific slopes. The default
+#'   includes all selected main effects. Use character(0) for intercepts only.
+#' @param group_extra_terms Selected squares or interactions, without the
+#'   group prefix, whose coefficients may differ by group. Their predictors
+#'   must also have group-specific slopes.
+#' @param lmh_within_group Use within-group rather than pooled tertile means
+#'   for per-group tables and figures. Within-group levels mix differences
+#'   in relationships with differences in size distributions.
 #' @param make_coef_plot Whether to plot coefficients.
 #' @param make_group_lineplots Whether to draw group-specific effect lines.
-#' @return Invisibly, a list with model, formula, data, fixed effects,
-#'   local effects and output directory.
+#' @return Invisibly, a list with model, formula, data, fixed effects, group
+#'   tests, local effects, pooled group differences and the output directory.
 #' @export
-run_treearchi_group_mlr <- function(data_path,
-                                    out_base,
-                                    response_var,
-                                    group_var,
-                                    predictor_vars,
-                                    group_reference = NULL,
-                                    random_effect_var = "genus",
-                                    id_col = "tls_id",
-                                    quadratic_vars = NULL,
-                                    interaction_pairs = NULL,
-                                    analysis_tag = "GROUP_MLR",
-                                    run_diagnostics = TRUE,
-                                    make_coef_plot = TRUE,
-                                    make_group_lineplots = TRUE) {
-
-  requireNamespace("dplyr")
-  requireNamespace("tidyr")
-  requireNamespace("purrr")
-  requireNamespace("lme4")
-  requireNamespace("lmerTest")
-  requireNamespace("broom.mixed")
-  requireNamespace("performance")
-  requireNamespace("readr")
-  requireNamespace("ggplot2")
-  requireNamespace("ggrepel")
-  requireNamespace("patchwork")
-
-  `%||%` <- function(a, b) if (!is.null(a)) a else b
-
-  safe_filename <- function(x, max_chars = 80) {
-    x <- as.character(x)
-    x <- gsub("[^A-Za-z0-9_\\.-]", "_", x)
-    x <- gsub("_+", "_", x)
-    x <- gsub("^_|_$", "", x)
-    ifelse(nchar(x) > max_chars, substr(x, 1, max_chars), x)
+run_treearchi_group_mlr <- function(data_path, out_base, response_var, group_var,
+                                    predictor_vars = NULL, selected_terms,
+                                    group_reference = NULL, random_effect_var = "genus",
+                                    id_col = "tls_id", group_slopes = NULL,
+                                    group_extra_terms = character(), lmh_within_group = TRUE,
+                                    analysis_tag = "GROUP_MLR", run_diagnostics = TRUE,
+                                    make_coef_plot = TRUE, make_group_lineplots = TRUE) {
+  spec <- group_spec(selected_terms, group_slopes, group_extra_terms)
+  if (!is.logical(lmh_within_group) || length(lmh_within_group) != 1L || is.na(lmh_within_group)) {
+    stop("lmh_within_group must be TRUE or FALSE.")
   }
-
-  safe_write_csv <- function(x, path) {
-    dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
-    readr::write_csv(x, path)
-  }
-
-  safe_write_lines <- function(x, path) {
-    dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
-    readr::write_lines(as.character(x), path)
-  }
-
-  safe_ggsave <- function(filename, plot, width, height, dpi = 420) {
-    dir.create(dirname(filename), recursive = TRUE, showWarnings = FALSE)
-    ggplot2::ggsave(
-      filename = filename,
-      plot = plot,
-      width = width,
-      height = height,
-      dpi = dpi,
-      bg = "white",
-      limitsize = FALSE
-    )
-  }
-
-  read_messy_csv <- function(path) {
-    if (!file.exists(path)) stop("File not found: ", path)
-
-    first_line <- readLines(path, n = 1, warn = FALSE)
-    sep <- ifelse(
-      length(strsplit(first_line, ";", fixed = TRUE)[[1]]) >
-        length(strsplit(first_line, ",", fixed = TRUE)[[1]]),
-      ";", ","
-    )
-
-    read.table(
-      path,
-      header = TRUE,
-      sep = sep,
-      stringsAsFactors = FALSE,
-      fileEncoding = "UTF-8-BOM",
-      check.names = FALSE
-    ) |>
-      tibble::as_tibble()
-  }
-
-  make_group_factor <- function(x, ref = NULL) {
-    x <- as.character(x)
-    levs <- sort(unique(x[!is.na(x)]))
-
-    if (!is.null(ref)) {
-      ref <- as.character(ref)
-      if (!(ref %in% levs)) {
-        stop("group_reference not found in group_var: ", ref)
-      }
-      levs <- c(ref, setdiff(levs, ref))
-    }
-
-    factor(x, levels = levs)
-  }
-
-  strip_units_label <- function(x) {
-    x <- gsub("\\s*\\[[23]D\\]", "", x)
-    x <- gsub("\\s*\\([^\\)]*\\)", "", x)
-    x <- gsub("\\s+", " ", x)
-    trimws(x)
-  }
-
-  label_term <- function(x) {
-    pretty_names <- c(
-      tls_id = "TLS ID",
-      plot = "Plot",
-      plot_factor = "Plot",
-      genus = "Genus",
-      tree_vol_m3 = "Tree volume (m\u00b3)",
-      tree_height_m = "Tree height (m)",
-      alpha_volume_m3 = "Alpha volume (m\u00b3)",
-      csh_raw = "Crown start height (m)",
-      ch_raw = "Crown depth (m)",
-      branch_len = "Total branch length (m)",
-      projected_area_m2 = "Projected crown area (m\u00b2)",
-      dbh_m = "DBH (m)",
-      sbd = "Stem\u2013branch distance (m)",
-      sba_degrees = "Stem branch angle (\u00b0)",
-      ba2 = "Second branch angle (\u00b0)",
-      bar = "Branch angle ratio",
-      cdhr = "Crown spread"
-    )
-
-    vapply(x, function(xx) {
-      if (xx == "alpha_volume_m3") return("Alpha volume (m\u00b3) [3D]")
-      if (xx == "projected_area_m2") return("Projected crown area (m\u00b2) [2D]")
-      if (xx %in% names(pretty_names)) return(unname(pretty_names[xx]))
-      xx
-    }, character(1))
-  }
-
-  metric_vars_allow <- c(
-    "AGB_TLS",
-    "dbh_m", "tree_height_m", "csh_raw", "ch_raw", "sbl", "sbd", "sbr",
-    "branch_len", "clvr_m.2", "branch_vol_m3", "cd_raw",
-    "projected_area_m2", "alpha_volume_m3",
-    "tree_vol_m3", "trunk_vol_m3", "base_vol_0_10"
-  )
-
-  angles_vars   <- c("sba_degrees", "ba2")
-  unitless_vars <- c("bar", "rvr", "cdhr")
-
-  log_transform_cols <- function(dat, cols, eps = 1e-6) {
-    out <- dat
-    info <- list()
-
-    for (v in cols) {
-      if (!v %in% names(out)) next
-      if (!is.numeric(out[[v]])) next
-
-      x <- out[[v]]
-      x_ok <- x[is.finite(x)]
-      if (length(x_ok) == 0) next
-
-      minx <- min(x_ok, na.rm = TRUE)
-      shift <- ifelse(minx <= 0, abs(minx) + eps, 0)
-      out[[v]] <- log(x + shift)
-
-      info[[v]] <- tibble::tibble(
-        variable = v,
-        min_before = minx,
-        shift_added = shift
-      )
-    }
-
-    list(data = out, info = dplyr::bind_rows(info))
-  }
-
-  log_transform_selective <- function(dat, cols) {
-    cols <- unique(cols)
-    cols <- cols[cols %in% names(dat)]
-    cols <- cols[cols %in% metric_vars_allow]
-    cols <- setdiff(cols, c(angles_vars, unitless_vars))
-    log_transform_cols(dat, cols)
-  }
-
-  center_predictors <- function(dat, vars) {
-    out <- dat
-
-    for (v in vars) {
-      if (!v %in% names(out)) next
-      if (!is.numeric(out[[v]])) next
-
-      ok <- is.finite(out[[v]])
-      out[[v]][ok] <- out[[v]][ok] - mean(out[[v]][ok], na.rm = TRUE)
-    }
-
-    out
-  }
-
-  make_3class_means <- function(x) {
-    out_class <- rep(NA_character_, length(x))
-    ok <- is.finite(x)
-
-    if (sum(ok) < 3) {
-      return(c(low = NA_real_, medium = NA_real_, high = NA_real_))
-    }
-
-    grp <- dplyr::ntile(x[ok], 3)
-    out_class[ok] <- c("low", "medium", "high")[grp]
-    out_class <- factor(out_class, levels = c("low", "medium", "high"))
-
-    means <- tapply(x, out_class, mean, na.rm = TRUE)
-
-    c(
-      low = unname(means["low"]),
-      medium = unname(means["medium"]),
-      high = unname(means["high"])
-    )
-  }
-
-  make_3class_means_for_group <- function(dat, var, group_level) {
-    x <- dat |>
-      dplyr::filter(.data[[group_var]] == group_level) |>
-      dplyr::pull(.data[[var]])
-
-    make_3class_means(x)
-  }
-
-  group_mean <- function(dat, var, group_level) {
-    dat |>
-      dplyr::filter(.data[[group_var]] == group_level) |>
-      dplyr::summarise(value = mean(.data[[var]], na.rm = TRUE)) |>
-      dplyr::pull(value)
-  }
-
-  fit_lmer <- function(formula_obj, dat) {
-    lme4::lmer(
-      formula_obj,
-      data = dat,
-      REML = FALSE,
-      na.action = na.omit,
-      control = lme4::lmerControl(
-        optimizer = "bobyqa",
-        optCtrl = list(maxfun = 2e5),
-        check.scaleX = "warning"
-      )
-    )
-  }
-
-  quad_term <- function(var) {
-    paste0("I(", var, "^2)")
-  }
-
-  build_group_formula <- function(response_var,
-                                  group_var,
-                                  predictor_vars,
-                                  quadratic_vars,
-                                  interaction_pairs,
-                                  random_effect_var) {
-
-    main_terms <- paste0(group_var, ":", predictor_vars)
-
-    quadratic_terms <- character(0)
-    if (!is.null(quadratic_vars) && length(quadratic_vars) > 0) {
-      quadratic_terms <- paste0(group_var, ":I(", quadratic_vars, "^2)")
-    }
-
-    interaction_terms <- character(0)
-    if (!is.null(interaction_pairs) && length(interaction_pairs) > 0) {
-      interaction_terms <- vapply(interaction_pairs, function(x) {
-        paste0(group_var, ":", x[1], ":", x[2])
-      }, character(1))
-    }
-
-    fixed_terms <- c(
-      paste0("0 + ", group_var),
-      main_terms,
-      quadratic_terms,
-      interaction_terms
-    )
-
-    formula_text <- paste0(
-      response_var,
-      " ~ ",
-      paste(fixed_terms, collapse = " + "),
-      " + (1|",
-      random_effect_var,
-      ")"
-    )
-
-    as.formula(formula_text)
-  }
-
-  split_term <- function(term) {
-    strsplit(term, ":", fixed = TRUE)[[1]]
-  }
-
-  get_coef_by_components <- function(model, components) {
-    cf <- lme4::fixef(model)
-    cn <- names(cf)
-
-    components <- sort(components)
-
-    for (nm in cn) {
-      parts <- sort(split_term(nm))
-      if (length(parts) == length(components) && all(parts == components)) {
-        return(unname(cf[[nm]]))
-      }
-    }
-
-    0
-  }
-
-  group_component <- function(group_level) {
-    paste0(group_var, group_level)
-  }
-
-  interaction_partners <- function(focal_var, interaction_pairs) {
-    if (is.null(interaction_pairs) || length(interaction_pairs) == 0) return(character(0))
-
-    out <- character(0)
-
-    for (pp in interaction_pairs) {
-      if (focal_var %in% pp) {
-        out <- c(out, setdiff(pp, focal_var))
-      }
-    }
-
-    unique(out)
-  }
-
-  calc_group_local_effect <- function(model,
-                                      dat,
-                                      focal_var,
-                                      group_level,
-                                      focal_value,
-                                      values = list()) {
-
-    gcomp <- group_component(group_level)
-
-    beta_main <- get_coef_by_components(
-      model,
-      components = c(gcomp, focal_var)
-    )
-
-    beta_quad <- get_coef_by_components(
-      model,
-      components = c(gcomp, quad_term(focal_var))
-    )
-
-    effect <- beta_main + 2 * beta_quad * focal_value
-
-    partners <- interaction_partners(focal_var, interaction_pairs)
-
-    for (partner in partners) {
-
-      if (partner %in% names(values)) {
-        partner_value <- values[[partner]]
-      } else {
-        partner_value <- group_mean(dat, partner, group_level)
-      }
-
-      beta_int <- get_coef_by_components(
-        model,
-        components = c(gcomp, focal_var, partner)
-      )
-
-      effect <- effect + beta_int * partner_value
-    }
-
-    effect
-  }
-
-  plot_cols_default <- c(
-    "#faa916", "#05668d", "#7D8FE6", "#6e1423",
-    "#034078", "#db7c26", "#5c8001", "#8B5CF6",
-    "#0F766E", "#B45309"
-  )
-
-  theme_effect <- function(base_size = 19) {
-    ggplot2::theme_minimal(base_size = base_size) +
-      ggplot2::theme(
-        text = ggplot2::element_text(family = "sans", face = "bold", color = "black"),
-        plot.background  = ggplot2::element_rect(fill = "white", color = NA),
-        panel.background = ggplot2::element_rect(fill = "white", color = NA),
-        panel.grid.minor = ggplot2::element_blank(),
-        panel.grid.major = ggplot2::element_line(color = "grey84", linewidth = 0.65),
-        plot.title = ggplot2::element_text(face = "bold", size = 27, color = "black"),
-        plot.subtitle = ggplot2::element_blank(),
-        strip.text = ggplot2::element_text(face = "bold", size = 18, color = "black"),
-        axis.title = ggplot2::element_text(size = 21, face = "bold", color = "black"),
-        axis.text  = ggplot2::element_text(size = 17, face = "bold", color = "black"),
-        legend.position = "right",
-        legend.title = ggplot2::element_text(size = 19, face = "bold", color = "black"),
-        legend.text  = ggplot2::element_text(size = 17, face = "bold", color = "black"),
-        panel.spacing = grid::unit(1.35, "lines")
-      )
-  }
-
-  make_diag_plots_lmm <- function(model, dat, out_dir, id_col = "tls_id", label_n = 5) {
-    dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
-
-    fitted <- stats::fitted(model)
-    resid <- stats::resid(model)
-
-    stdres <- tryCatch(
-      as.numeric(stats::residuals(model)),
-      error = function(e) {
-        sdr <- stats::sd(resid, na.rm = TRUE)
-        if (is.finite(sdr) && sdr > 0) resid / sdr else resid
-      }
-    )
-
-    mf <- model.frame(model)
-    used_rows <- rownames(mf)
-
-    if (!is.null(used_rows) && length(used_rows) == length(fitted)) {
-      suppressWarnings(used_idx <- as.integer(used_rows))
-      if (all(is.finite(used_idx)) && length(used_idx) == length(fitted)) {
-        dd <- dat[used_idx, , drop = FALSE]
-      } else {
-        dd <- dat[seq_along(fitted), , drop = FALSE]
-      }
-    } else {
-      dd <- dat[seq_along(fitted), , drop = FALSE]
-    }
-
-    X <- model.matrix(model)
-    y <- model.response(model.frame(model))
-    dfX <- as.data.frame(X)
-    dfX$.y <- y
-
-    lm_approx <- tryCatch(stats::lm(.y ~ . - 1, data = dfX), error = function(e) NULL)
-
-    leverage <- if (!is.null(lm_approx)) {
-      tryCatch(stats::hatvalues(lm_approx), error = function(e) rep(NA_real_, length(fitted)))
-    } else {
-      rep(NA_real_, length(fitted))
-    }
-
-    cooks <- if (!is.null(lm_approx)) {
-      tryCatch(stats::cooks.distance(lm_approx), error = function(e) rep(NA_real_, length(fitted)))
-    } else {
-      rep(NA_real_, length(fitted))
-    }
-
-    dd <- tibble::as_tibble(dd) |>
-      dplyr::mutate(
-        .id = .data[[id_col]],
-        .fitted = fitted,
-        .resid = resid,
-        .stdres = stdres,
-        .absstd = abs(stdres),
-        .sqrtabsstd = sqrt(abs(stdres)),
-        .leverage = leverage,
-        .cooks = cooks
-      )
-
-    safe_write_csv(dd, file.path(out_dir, "DIAGNOSTIC_VALUES.csv"))
-
-    label_df <- dd |>
-      dplyr::arrange(dplyr::desc(.absstd)) |>
-      dplyr::slice_head(n = label_n)
-
-    lev_label_df <- dd |>
-      dplyr::arrange(dplyr::desc(.cooks)) |>
-      dplyr::slice_head(n = label_n)
-
-    p1 <- ggplot2::ggplot(dd, ggplot2::aes(x = .fitted, y = .resid)) +
-      ggplot2::geom_hline(yintercept = 0, linetype = "dashed", color = "grey60") +
-      ggplot2::geom_point(color = "#5E8A6A", alpha = 0.50, size = 2.3) +
-      ggplot2::geom_smooth(method = "lm", se = FALSE, linewidth = 1.1, color = "#2F5D46") +
-      ggplot2::geom_smooth(method = "loess", se = FALSE, linewidth = 1.1, linetype = "dashed", color = "grey35") +
-      ggrepel::geom_text_repel(data = label_df, ggplot2::aes(label = .id), size = 3.4, fontface = "bold") +
-      ggplot2::labs(title = "Residuals vs fitted", x = "Fitted value", y = "Residual") +
-      theme_effect(base_size = 13) +
-      ggplot2::theme(legend.position = "none")
-
-    p2 <- ggplot2::ggplot(dd, ggplot2::aes(sample = .stdres)) +
-      ggplot2::stat_qq(color = "#5E8A6A", alpha = 0.60, size = 2.1) +
-      ggplot2::stat_qq_line(color = "#2F5D46", linewidth = 1.0) +
-      ggplot2::labs(title = "Q-Q plot", x = "Theoretical quantiles", y = "Scaled residual") +
-      theme_effect(base_size = 13) +
-      ggplot2::theme(legend.position = "none")
-
-    p3 <- ggplot2::ggplot(dd, ggplot2::aes(x = .fitted, y = .sqrtabsstd)) +
-      ggplot2::geom_point(color = "#5E8A6A", alpha = 0.50, size = 2.3) +
-      ggplot2::geom_smooth(method = "loess", se = FALSE, linewidth = 1.1, linetype = "dashed", color = "#2F5D46") +
-      ggrepel::geom_text_repel(data = label_df, ggplot2::aes(label = .id), size = 3.4, fontface = "bold") +
-      ggplot2::labs(title = "Scale-location", x = "Fitted value", y = expression(sqrt("|scaled residual|"))) +
-      theme_effect(base_size = 13) +
-      ggplot2::theme(legend.position = "none")
-
-    p4 <- ggplot2::ggplot(dd, ggplot2::aes(x = .leverage, y = .stdres)) +
-      ggplot2::geom_hline(yintercept = 0, linetype = "dashed", color = "grey60") +
-      ggplot2::geom_point(ggplot2::aes(size = .cooks), color = "#5E8A6A", alpha = 0.60) +
-      ggplot2::scale_size_continuous(range = c(2.0, 5.4), guide = "none") +
-      ggrepel::geom_text_repel(data = lev_label_df, ggplot2::aes(label = .id), size = 3.4, fontface = "bold") +
-      ggplot2::labs(title = "Residuals vs leverage", x = "Leverage", y = "Scaled residual") +
-      theme_effect(base_size = 13) +
-      ggplot2::theme(legend.position = "none")
-
-    p_combined <- (p1 + p2) / (p3 + p4) +
-      patchwork::plot_annotation(title = "Extended diagnostics")
-
-    safe_ggsave(file.path(out_dir, "diag_resid_fit.png"), p1, 8.6, 5.6, 340)
-    safe_ggsave(file.path(out_dir, "diag_qq.png"), p2, 8.6, 5.6, 340)
-    safe_ggsave(file.path(out_dir, "diag_scale_location.png"), p3, 8.6, 5.6, 340)
-    safe_ggsave(file.path(out_dir, "diag_resid_leverage.png"), p4, 8.6, 5.6, 340)
-    safe_ggsave(file.path(out_dir, "diag_extended_4panel.png"), p_combined, 15.5, 11.5, 340)
-
-    invisible(dd)
-  }
-
-  run_tag <- paste0(
-    safe_filename(analysis_tag, 30),
-    "_",
-    safe_filename(response_var, 25),
-    "_BY_",
-    safe_filename(group_var, 25),
-    "_",
-    format(Sys.time(), "%Y%m%d_%H%M%S")
-  )
-
-  out_root <- file.path(out_base, run_tag)
-
-  dir_model <- file.path(out_root, "01_model")
-  dir_coef  <- file.path(out_root, "02_coefficients")
-  dir_eff   <- file.path(out_root, "03_group_local_effects")
-  dir_diag  <- file.path(out_root, "04_diagnostics")
-  dir_lines <- file.path(out_root, "05_group_lineplots")
-
-  dir.create(out_root, recursive = TRUE, showWarnings = FALSE)
-  dir.create(dir_model, recursive = TRUE, showWarnings = FALSE)
-  dir.create(dir_coef, recursive = TRUE, showWarnings = FALSE)
-  dir.create(dir_eff, recursive = TRUE, showWarnings = FALSE)
-
-  if (isTRUE(run_diagnostics)) {
-    dir.create(dir_diag, recursive = TRUE, showWarnings = FALSE)
-  }
-
-  if (isTRUE(make_group_lineplots)) {
-    dir.create(dir_lines, recursive = TRUE, showWarnings = FALSE)
-  }
-
+  predictors <- union(predictor_vars, spec$main)
+  paths <- set_analysis_paths(data_path, out_base)
   raw <- read_messy_csv(data_path)
+  required <- unique(c(id_col, random_effect_var, group_var, response_var, predictors))
+  missing <- setdiff(required, names(raw))
+  if (length(missing)) stop("Missing columns: ", paste(missing, collapse = ", "))
+  raw <- tidyr::drop_na(raw[, required, drop = FALSE])
+  groups <- factor(as.character(raw[[group_var]]))
+  if (nlevels(groups) < 2L) stop("Group comparisons require at least two observed groups.")
+  if (!is.null(group_reference)) groups <- stats::relevel(groups, ref = as.character(group_reference))
+  stats::contrasts(groups) <- stats::contr.treatment(levels(groups))
+  dat <- prepare_model_data(raw, response_var, predictors, center_response = FALSE)
+  dat[[group_var]] <- groups
+  dat[[random_effect_var]] <- factor(raw[[random_effect_var]])
+  dat[[id_col]] <- raw[[id_col]]
 
-  needed_cols <- unique(c(
-    id_col,
-    random_effect_var,
-    group_var,
-    response_var,
-    predictor_vars
-  ))
-
-  missing_cols <- setdiff(needed_cols, names(raw))
-  if (length(missing_cols) > 0) {
-    stop("Missing columns: ", paste(missing_cols, collapse = ", "))
+  group_terms <- c(spec$slopes, spec$extra)
+  if (length(group_terms)) group_terms <- paste(group_var, group_terms, sep = ":")
+  rand_terms <- paste0("(1|", random_effect_var, ")")
+  form <- make_formula(response_var, c(spec$terms, group_var, group_terms), rand_terms)
+  model <- fit_lmer(form, dat, inference = TRUE, na_action = stats::na.fail)
+  if (length(attr(lme4::getME(model, "X"), "col.dropped"))) {
+    stop("Rank-deficient group model. Check group sizes and the requested slopes and extra terms.")
   }
+  tests <- group_term_tests(model, dat, group_var, response_var, rand_terms)
+  tables <- group_effect_tables(model, dat, spec$terms, group_var, lmh_within_group)
+  fixed <- broom.mixed::tidy(model, effects = "fixed", conf.int = TRUE)
 
-  dat0 <- raw |>
-    dplyr::mutate(
-      dplyr::across(
-        dplyr::all_of(c(response_var, predictor_vars)),
-        ~ suppressWarnings(as.numeric(.x))
-      ),
-      !!id_col := as.character(.data[[id_col]]),
-      !!random_effect_var := as.factor(.data[[random_effect_var]]),
-      !!group_var := make_group_factor(.data[[group_var]], ref = group_reference)
-    ) |>
-    dplyr::filter(
-      is.finite(.data[[response_var]]),
-      dplyr::if_all(dplyr::all_of(predictor_vars), is.finite),
-      !is.na(.data[[random_effect_var]]),
-      !is.na(.data[[group_var]])
-    )
-
-  safe_write_csv(dat0, file.path(dir_model, "DATA_USED_BEFORE_TRANSFORM.csv"))
-
-  log_vars <- c(response_var, predictor_vars)
-  log_out <- log_transform_selective(dat0, log_vars)
-  dat <- log_out$data
-
-  if (!is.null(log_out$info) && nrow(log_out$info) > 0) {
-    safe_write_csv(log_out$info, file.path(dir_model, "SHIFT_LOGSELECTIVE.csv"))
-  }
-
-  dat <- dat |>
-    dplyr::select(dplyr::all_of(c(id_col, random_effect_var, group_var, response_var, predictor_vars))) |>
-    tidyr::drop_na()
-
-  dat <- center_predictors(dat, predictor_vars)
-
+  tag <- paste0(safe_filename(analysis_tag, 30), "_", safe_filename(response_var, 25),
+                "_BY_", safe_filename(group_var, 25))
+  out_root <- new_run_directory(paths$out_base, tag)
+  dir_model <- file.path(out_root, "01_model")
+  dir_coef <- file.path(out_root, "02_coefficients")
+  dir_eff <- file.path(out_root, "03_group_local_effects")
+  safe_write_csv(raw, file.path(dir_model, "DATA_USED_BEFORE_TRANSFORM.csv"))
+  safe_write_csv(attr(dat, "transforms"), file.path(dir_model, "SHIFT_LOGSELECTIVE.csv"))
   safe_write_csv(dat, file.path(dir_model, "DATA_USED_AFTER_LOG_AND_CENTERING.csv"))
-
-  if (is.null(quadratic_vars)) {
-    quadratic_vars <- character(0)
-  }
-
-  if (is.null(interaction_pairs)) {
-    interaction_pairs <- list()
-  }
-
-  model_formula <- build_group_formula(
-    response_var = response_var,
-    group_var = group_var,
-    predictor_vars = predictor_vars,
-    quadratic_vars = quadratic_vars,
-    interaction_pairs = interaction_pairs,
-    random_effect_var = random_effect_var
-  )
-
-  model <- fit_lmer(model_formula, dat)
-
   safe_write_lines(capture.output(summary(model)), file.path(dir_model, "MODEL_SUMMARY.txt"))
-  safe_write_lines(deparse(model_formula), file.path(dir_model, "MODEL_FORMULA.txt"))
-
-  fixed_tbl <- broom.mixed::tidy(model, effects = "fixed", conf.int = TRUE)
-  random_tbl <- broom.mixed::tidy(model, effects = "ran_pars", conf.int = TRUE)
-
-  safe_write_csv(fixed_tbl, file.path(dir_coef, "TIDY_FIXED.csv"))
-  safe_write_csv(random_tbl, file.path(dir_model, "TIDY_RANDOM.csv"))
-
-  fit_stats <- tibble::tibble(
-    AIC = stats::AIC(model),
-    BIC = stats::BIC(model),
-    logLik = as.numeric(stats::logLik(model)),
-    N = stats::nobs(model),
-    groups = paste(levels(dat[[group_var]]), collapse = ", ")
-  )
-
-  safe_write_csv(fit_stats, file.path(dir_model, "FIT_STATS.csv"))
-
-  r2_tbl <- tryCatch(
-    as.data.frame(performance::r2_nakagawa(model)),
-    error = function(e) data.frame(error = e$message)
-  )
-  safe_write_csv(r2_tbl, file.path(dir_model, "R2.csv"))
-
-  coef_tbl <- fixed_tbl |>
-    dplyr::filter(term != "(Intercept)") |>
-    dplyr::mutate(
-      term_type = dplyr::case_when(
-        grepl(":I\\(", term) | grepl("I\\(", term) ~ "Quadratic",
-        stringr::str_count(term, ":") >= 2 ~ "Interaction",
-        grepl(":", term, fixed = TRUE) ~ "Main effect",
-        TRUE ~ "Group intercept"
-      ),
-      term_label = term
-    ) |>
-    dplyr::arrange(estimate) |>
-    dplyr::mutate(term_label = factor(term_label, levels = term_label))
-
-  if (isTRUE(make_coef_plot)) {
-    p_coef <- ggplot2::ggplot(coef_tbl, ggplot2::aes(x = estimate, y = term_label, color = term_type)) +
-      ggplot2::geom_vline(xintercept = 0, linetype = "dashed", color = "grey55", linewidth = 1.1) +
-      ggplot2::geom_errorbarh(
-        ggplot2::aes(xmin = conf.low, xmax = conf.high),
-        height = 0,
-        linewidth = 1.5,
-        lineend = "round"
-      ) +
-      ggplot2::geom_point(size = 4.2) +
-      ggplot2::scale_color_manual(
-        values = c(
-          "Group intercept" = "grey35",
-          "Main effect" = "#006D77",
-          "Quadratic" = "#BC6C25",
-          "Interaction" = "#B22234"
-        )
-      ) +
-      ggplot2::labs(
-        title = "Group-specific fixed-effect coefficients",
-        x = "Estimate",
-        y = NULL,
-        color = NULL
-      ) +
-      theme_effect(base_size = 13) +
-      ggplot2::theme(
-        axis.text.y = ggplot2::element_text(size = 9.5, face = "bold", color = "black"),
-        legend.position = "bottom"
-      )
-
-    safe_ggsave(file.path(dir_coef, "coef_fixed.png"), p_coef, 15.5, 13.5, 420)
-  }
-
-  safe_write_csv(coef_tbl, file.path(dir_coef, "coef_fixed_table.csv"))
-
-  if (isTRUE(run_diagnostics)) {
-    make_diag_plots_lmm(
-      model = model,
-      dat = dat,
-      out_dir = dir_diag,
-      id_col = id_col,
-      label_n = 5
-    )
-  }
-
-  group_levels <- levels(dat[[group_var]])
-  all_effects <- list()
-
-  # ------------------------------------------------------------
-  # Interaction local effects
-  # ------------------------------------------------------------
-
-  if (!is.null(interaction_pairs) && length(interaction_pairs) > 0) {
-
-    for (pair in interaction_pairs) {
-
-      interaction_views <- list(
-        list(focal = pair[[1]], partner = pair[[2]]),
-        list(focal = pair[[2]], partner = pair[[1]])
-      )
-
-      for (view in interaction_views) {
-
-        focal_var <- view$focal
-        partner_var <- view$partner
-
-        grid_df <- expand.grid(
-          focal_class = c("low", "medium", "high"),
-          partner_class = c("low", "medium", "high"),
-          group_level = group_levels,
-          stringsAsFactors = FALSE
-        ) |>
-          tibble::as_tibble()
-
-        grid_df <- grid_df |>
-          dplyr::rowwise() |>
-          dplyr::mutate(
-            focal_value = unname(make_3class_means_for_group(dat, focal_var, group_level)[focal_class]),
-            partner_value = unname(make_3class_means_for_group(dat, partner_var, group_level)[partner_class])
-          ) |>
-          dplyr::ungroup()
-
-        grid_df$local_beta <- purrr::pmap_dbl(
-          list(grid_df$focal_value, grid_df$partner_value, grid_df$group_level),
-          function(focal_value, partner_value, group_level) {
-            values_tmp <- list()
-            values_tmp[[partner_var]] <- partner_value
-
-            calc_group_local_effect(
-              model = model,
-              dat = dat,
-              focal_var = focal_var,
-              group_level = group_level,
-              focal_value = focal_value,
-              values = values_tmp
-            )
-          }
-        )
-
-        grid_df <- grid_df |>
-          dplyr::mutate(
-            effect_type = "interaction",
-            focal_var = focal_var,
-            partner_var = partner_var,
-            focal_pretty = label_term(focal_var),
-            partner_pretty = label_term(partner_var),
-            focal_clean = strip_units_label(focal_pretty),
-            partner_clean = strip_units_label(partner_pretty),
-            approx_pct = 100 * local_beta,
-            exact_pct = 100 * (exp(local_beta) - 1),
-            focal_class = factor(focal_class, levels = c("low", "medium", "high")),
-            partner_class = factor(partner_class, levels = c("low", "medium", "high")),
-            group_level = factor(group_level, levels = group_levels),
-            group_label = paste0(group_var, " ", group_level)
-          )
-
-        out_name <- paste0(
-          "INTERACTION_EFFECT_",
-          safe_filename(focal_var),
-          "_BY_",
-          safe_filename(partner_var)
-        )
-
-        safe_write_csv(grid_df, file.path(dir_eff, paste0(out_name, ".csv")))
-        all_effects[[out_name]] <- grid_df
-
-        if (isTRUE(make_group_lineplots)) {
-
-          pal <- plot_cols_default[seq_along(group_levels)]
-          names(pal) <- group_levels
-
-          p <- ggplot2::ggplot(
-            grid_df,
-            ggplot2::aes(
-              x = as.numeric(focal_class),
-              y = local_beta,
-              color = group_level,
-              group = group_level
-            )
-          ) +
-            ggplot2::geom_hline(yintercept = 0, linetype = "dashed", color = "grey55", linewidth = 1.0) +
-            ggplot2::geom_line(linewidth = 2.0, alpha = 0.85) +
-            ggplot2::facet_wrap(~ partner_class, nrow = 1) +
-            ggplot2::scale_x_continuous(
-              breaks = c(1, 2, 3),
-              labels = c("Low", "Medium", "High")
-            ) +
-            ggplot2::scale_color_manual(values = pal, name = group_var) +
-            ggplot2::labs(
-              title = paste0(unique(grid_df$focal_clean)[1], " effect by ", unique(grid_df$partner_clean)[1]),
-              x = paste0(unique(grid_df$focal_clean)[1], " class"),
-              y = paste0("Local marginal effect to ", strip_units_label(label_term(response_var)))
-            ) +
-            theme_effect(base_size = 19)
-
-          safe_ggsave(file.path(dir_lines, paste0(out_name, ".png")), p, 16.5, 7.2, 600)
-        }
-      }
+  safe_write_lines(deparse(form), file.path(dir_model, "MODEL_FORMULA.txt"))
+  safe_write_csv(tests, file.path(dir_model, "GROUP_TERM_TESTS.csv"))
+  safe_write_csv(fixed, file.path(dir_coef, "TIDY_FIXED.csv"))
+  safe_write_csv(broom.mixed::tidy(model, effects = "ran_pars", conf.int = TRUE),
+                 file.path(dir_model, "TIDY_RANDOM.csv"))
+  safe_write_csv(tibble::tibble(AIC = stats::AIC(model), BIC = stats::BIC(model),
+                                logLik = as.numeric(stats::logLik(model)), N = stats::nobs(model),
+                                groups = paste(levels(groups), collapse = ", ")),
+                 file.path(dir_model, "FIT_STATS.csv"))
+  r2 <- tryCatch(as.data.frame(performance::r2_nakagawa(model)),
+                 error = function(e) data.frame(error = e$message))
+  safe_write_csv(r2, file.path(dir_model, "R2.csv"))
+  safe_write_csv(tables$local, file.path(dir_eff, "ALL_GROUP_LOCAL_EFFECTS.csv"))
+  safe_write_csv(tables$differences, file.path(dir_eff, "GROUP_DIFFERENCES.csv"))
+  for (part in split(tables$local, tables$local$effect_id)) {
+    name <- safe_filename(part$effect_id[1])
+    safe_write_csv(part, file.path(dir_eff, paste0(name, ".csv")))
+    if (make_group_lineplots && part$effect_type[1] == "interaction") {
+      save_group_lines(part, group_var, file.path(out_root, "05_group_lineplots", paste0(name, ".png")))
     }
   }
-
-  # ------------------------------------------------------------
-  # Single local effects
-  # ------------------------------------------------------------
-
-  for (focal_var in predictor_vars) {
-
-    grid_df <- expand.grid(
-      focal_class = c("low", "medium", "high"),
-      group_level = group_levels,
-      stringsAsFactors = FALSE
-    ) |>
-      tibble::as_tibble()
-
-    grid_df <- grid_df |>
-      dplyr::rowwise() |>
-      dplyr::mutate(
-        focal_value = unname(make_3class_means_for_group(dat, focal_var, group_level)[focal_class])
-      ) |>
-      dplyr::ungroup()
-
-    grid_df$local_beta <- purrr::pmap_dbl(
-      list(grid_df$focal_value, grid_df$group_level),
-      function(focal_value, group_level) {
-        calc_group_local_effect(
-          model = model,
-          dat = dat,
-          focal_var = focal_var,
-          group_level = group_level,
-          focal_value = focal_value,
-          values = list()
-        )
-      }
-    )
-
-    grid_df <- grid_df |>
-      dplyr::mutate(
-        effect_type = "single",
-        focal_var = focal_var,
-        partner_var = NA_character_,
-        partner_class = factor(NA_character_, levels = c("low", "medium", "high")),
-        focal_pretty = label_term(focal_var),
-        partner_pretty = NA_character_,
-        focal_clean = strip_units_label(focal_pretty),
-        partner_clean = NA_character_,
-        approx_pct = 100 * local_beta,
-        exact_pct = 100 * (exp(local_beta) - 1),
-        focal_class = factor(focal_class, levels = c("low", "medium", "high")),
-        group_level = factor(group_level, levels = group_levels),
-        group_label = paste0(group_var, " ", group_level)
-      )
-
-    out_name <- paste0("SINGLE_EFFECT_", safe_filename(focal_var))
-
-    safe_write_csv(grid_df, file.path(dir_eff, paste0(out_name, ".csv")))
-    all_effects[[out_name]] <- grid_df
+  if (make_coef_plot) {
+    p <- ggplot2::ggplot(fixed, ggplot2::aes(.data$estimate, stats::reorder(.data$term, .data$estimate))) +
+      ggplot2::geom_vline(xintercept = 0, linetype = "dashed", colour = "grey50") +
+      ggplot2::geom_segment(ggplot2::aes(x = .data$conf.low, xend = .data$conf.high,
+                                         yend = stats::reorder(.data$term, .data$estimate))) +
+      ggplot2::geom_point(colour = "#664B97", size = 2.5) +
+      ggplot2::labs(x = "Fixed effect (95% CI)", y = NULL) +
+      ggplot2::theme_minimal(base_size = 13)
+    safe_ggsave(file.path(dir_coef, "GROUP_COEFFICIENTS.png"), p, 11, max(5, .32 * nrow(fixed)))
   }
-
-  all_effects_tbl <- dplyr::bind_rows(all_effects, .id = "effect_id")
-  safe_write_csv(all_effects_tbl, file.path(dir_eff, "ALL_GROUP_LOCAL_EFFECTS.csv"))
-
-  safe_write_lines(
-    c(
-      "TreeArchi group-specific MLR",
-      paste0("Created: ", Sys.time()),
-      paste0("Data path: ", data_path),
-      paste0("Output root: ", out_root),
-      paste0("Response: ", response_var),
-      paste0("Group variable: ", group_var),
-      paste0("Group reference: ", group_reference %||% "none"),
-      paste0("Predictors: ", paste(predictor_vars, collapse = ", ")),
-      paste0("Quadratic vars: ", paste(quadratic_vars, collapse = ", ")),
-      paste0(
-        "Interaction pairs: ",
-        paste(vapply(interaction_pairs, paste, collapse = ":", FUN.VALUE = character(1)), collapse = ", ")
-      ),
-      "",
-      "Model formula:",
-      paste(deparse(model_formula), collapse = " "),
-      "",
-      "Metric note:",
-      "alpha_volume_m3 = 3D alpha-volume proxy.",
-      "projected_area_m2 = 2D projected crown area.",
-      "",
-      "Interpretation:",
-      "- Response and metric predictors are log-transformed selectively.",
-      "- Predictors are centered after log transformation.",
-      "- Low / medium / high values are group-specific class means from transformed and centered data.",
-      "- local_beta is on the log-response scale.",
-      "- approx_pct = 100 * local_beta.",
-      "- exact_pct = 100 * (exp(local_beta) - 1).",
-      "- This function fits one shared model with group-specific terms, not separate models per group."
-    ),
-    file.path(out_root, "RUN_INFO.txt")
-  )
-
-  message("\nDONE: TreeArchi group MLR")
-  message("Output root: ", out_root)
-
-  invisible(list(
-    model = model,
-    formula = model_formula,
-    data = dat,
-    fixed_effects = fixed_tbl,
-    local_effects = all_effects_tbl,
-    out_root = out_root
-  ))
+  if (run_diagnostics) {
+    make_diag_plots_lmm(model, dat, label_term(response_var), file.path(out_root, "04_diagnostics"), id_col)
+  }
+  safe_write_lines(c(
+    paste("Data path", data_path), paste("Model", paste(deparse(form), collapse = " ")),
+    paste("Reference group", levels(groups)[1]), paste("lmh_within_group =", lmh_within_group),
+    "Within-group levels mix differences in relationships with differences in size distributions.",
+    "Group differences use pooled levels and the equally weighted mean across groups.",
+    "Intervals are conditional on the selected model. Fewer than three trees indicates extrapolation."
+  ), file.path(out_root, "RUN_INFO.txt"))
+  invisible(list(model = model, formula = form, data = dat, fixed_effects = fixed,
+                 group_tests = tests, local_effects = tables$local,
+                 group_differences = tables$differences, out_root = out_root))
 }

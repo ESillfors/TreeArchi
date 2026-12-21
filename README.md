@@ -6,7 +6,7 @@
 
 TreeArchi is an R package for analysing tree architectural trait relationships using size-controlled linear mixed-effects models.
 
-The package provides a reproducible workflow for model fitting, automatic backward BIC model selection, nonlinear and interaction modelling, local marginal effect estimation, diagnostic evaluation, and publication-ready visualisations.
+The package provides a reproducible workflow for model fitting, strong-hierarchy beam search on BIC, nonlinear and interaction modelling, local marginal effect estimation, diagnostic evaluation, and publication-ready visualisations.
 
 TreeArchi was developed for terrestrial laser scanning (TLS)-derived tree architectural traits, but the workflow can be applied to other datasets containing continuous structural variables.
 
@@ -16,7 +16,7 @@ TreeArchi was developed for terrestrial laser scanning (TLS)-derived tree archit
 
 - Joint exploration of trait distributions, correlations and PCA
 - Size-controlled linear mixed-effects models
-- Automatic backward BIC model selection
+- Strong-hierarchy beam search on BIC
 - Quadratic effects
 - Two-way interaction effects
 - Local marginal effect estimation
@@ -34,7 +34,7 @@ TreeArchi was developed for terrestrial laser scanning (TLS)-derived tree archit
 
 ```r
 # install.packages("remotes")
-remotes::install_github("ESillfors/TreeArchi")
+remotes::install_github("ESillfors/TreeArchi", ref = "TreeArchi-v0.2.0", build_vignettes = TRUE)
 ```
 
 ---
@@ -190,44 +190,47 @@ res <- run_treearchi_mlr(
 )
 ```
 
-The function creates a timestamped output folder containing model summaries, coefficient plots, local marginal effect tables, diagnostic plots, and local effect visualisations.
+The search uses maximum likelihood and BIC. Its default beam carries
+up to ten improving models within two BIC units of the best model at each
+depth. This is a bounded search. It does not evaluate every possible model.
+Strong hierarchy retains the main effects of every interaction and squared
+term. The forced variable is eligible for interactions and curvature, and
+its linear effect stays throughout.
 
----
+Review `MODEL_FIT_AUDIT.csv`, `BEAM_HISTORY.csv`, `NEAR_BEST_MODELS.csv`
+and `SELECTION_CHECK.txt` under `01_model`. Local effects include the
+estimate, standard error, 95% delta-method limits and low, medium and high
+reference values in the original units. Intervals and p-values are
+conditional on the selected model and omit selection uncertainty.
 
-## Group-specific analysis
+## Group comparison
 
-TreeArchi can also run group-specific mixed-effects models, for example across plots, treatment groups, or height–DBH shift groups.
+Use the selected terms from the main fit, or pass its `selected_terms.csv`
+path. Group comparisons refit those terms without a new search. The
+example allows the forced size slope to vary across plots.
 
 ```r
-run_treearchi_group_mlr(
-  data_path = data_path,
-  out_base = out_base,
-  response_var = "projected_area_m2",
-  group_var = "plot",
-  predictor_vars = c(
-    "tree_height_m",
-    "alpha_volume_m3",
-    "csh_raw",
-    "branch_len",
-    "tree_vol_m3"
-  ),
-  group_reference = NULL,
-  random_effect_var = "genus",
-  id_col = "tls_id",
-  quadratic_vars = c(
-    "tree_height_m",
-    "alpha_volume_m3",
-    "tree_vol_m3"
-  ),
-  interaction_pairs = list(
-    c("tree_height_m", "alpha_volume_m3"),
-    c("tree_height_m", "tree_vol_m3"),
-    c("alpha_volume_m3", "tree_vol_m3")
-  ),
-  analysis_tag = "GROUP_MLR",
-  run_diagnostics = TRUE
+selected <- res$model_result$selected$terms
+comparison <- run_treearchi_group_mlr(
+  data_path, out_base,
+  response_var = "projected_area_m2", group_var = "plot",
+  selected_terms = selected, group_slopes = "tree_vol_m3",
+  lmh_within_group = FALSE
 )
+comparison$group_tests
+comparison$group_differences
 ```
+
+By default, group-specific profiles use within-group tertile means, which
+mix differences in relationships with differences in size distributions.
+Setting `lmh_within_group = FALSE` uses pooled levels throughout. Differences
+from the equally weighted group mean always use pooled levels. Each table
+flags cells with fewer than three trees. Group tests use Satterthwaite
+F-tests with `lmerTest` and likelihood-ratio tests when it is unavailable.
+
+Group-specific squares and interactions belong in `group_extra_terms`.
+Each must already occur in the selected model, with the corresponding
+predictors included in `group_slopes`.
 
 ---
 
@@ -275,6 +278,7 @@ run_treearchi_sensitivity(
     "branch_len",
     "tree_vol_m3"
   ),
+  selected_terms = selected, group_slopes = "tree_vol_m3",
   trim_vars = c("branch_len", "csh_raw"),
   trim_props = c(0, 0.10, 0.20, 0.30),
   trim_tails = c("lower", "upper"),
@@ -285,6 +289,42 @@ run_treearchi_sensitivity(
 ```
 
 ---
+
+For a retained interaction, `plot_treearchi_sensitivity_gradient()` draws
+one profile or exports every matching combination with a figure index.
+Use the collected effects directly. The gradient does not rank scenarios.
+
+## Reproduce the AmazonFACE revision
+
+Install the development version with the worked vignette. From the
+repository root, set `data_path`, `out_base` and the numeric tree identifier
+column at the top of `analysis/amazonface_revision.R`. Use the corrected
+270-tree file and write results outside the checkout. Run
+
+```r
+source("analysis/amazonface_revision.R")
+```
+
+The runner records the input MD5 and R session details. It checks the
+corrected heights and plot column, assigns the singleton genus in the
+analysis copy and leaves the input intact. Separate folders contain the
+main fit, the fit without crown-size candidates and the plot comparison.
+`COMPARE_WITH_WITHOUT_CROWN_SIZE.csv` aligns the two local-effect tables
+by focal trait, partner and levels.
+
+For verification, compare the selected terms in the main run's
+`01_model/selected_terms.csv` with the standalone **set1 C_INTQ** terms.
+Sort the parts of each interaction before comparing the sets so that
+`a:b` and `b:a` count as the same term. Compare `bic` in
+`01_model/model_info.csv` with the standalone BIC. The absolute difference
+must be at most `1e-6`. The corrected data and standalone results are
+external to this repository.
+
+**TODO 5a.** Keep `run_height_dbh` disabled for manuscript runs until
+`reference/height_dbh_groups.R` is available. The current helper uses a
+global regression. The manuscript requires hierarchical grouping and a
+tree-by-tree comparison with the published groups before that step can
+be verified.
 
 ## Output structure
 
@@ -314,6 +354,7 @@ Each `run_treearchi_mlr()` analysis creates a timestamped output folder with the
 run_treearchi_mlr()
 run_treearchi_group_mlr()
 run_treearchi_sensitivity()
+plot_treearchi_sensitivity_gradient()
 make_treearchi_shift_groups()
 collect_treearchi_sensitivity_effects()
 select_treearchi_sensitivity_top_cases()

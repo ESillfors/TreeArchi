@@ -9,7 +9,7 @@ run_treearchi_sensitivity(
   out_base,
   response_var,
   group_var,
-  predictor_vars,
+  predictor_vars = NULL,
   trim_vars,
   target_groups = NULL,
   trim_props = c(0, 0.1, 0.2, 0.3),
@@ -20,8 +20,10 @@ run_treearchi_sensitivity(
   convergence_top_n = 5,
   random_effect_var = "genus",
   id_col = "tls_id",
-  quadratic_vars = NULL,
-  interaction_pairs = NULL,
+  selected_terms,
+  group_slopes = NULL,
+  group_extra_terms = character(),
+  lmh_within_group = TRUE,
   analysis_tag = "SENSITIVITY",
   run_diagnostics = TRUE,
   output_level = c("focused", "full"),
@@ -61,9 +63,19 @@ run_treearchi_sensitivity(
 
 \item{id_col}{ID column.}
 
-\item{quadratic_vars}{Quadratic variables.}
+\item{selected_terms}{Required vector of fixed-effect labels from the main
+model or path to its selected_terms.csv.}
 
-\item{interaction_pairs}{Interaction pairs.}
+\item{group_slopes}{Main effects with group-specific slopes. The default
+includes all selected main effects. Use character(0) for intercepts only.}
+
+\item{group_extra_terms}{Selected squares or interactions, without the
+group prefix, whose coefficients may differ by group. Their predictors
+must also have group-specific slopes.}
+
+\item{lmh_within_group}{Use within-group rather than pooled tertile means
+for per-group tables and figures. Within-group levels mix differences
+in relationships with differences in size distributions.}
 
 \item{analysis_tag}{Analysis tag.}
 
@@ -86,4 +98,9 @@ variables within selected target groups. After the model runs, the function
 can automatically collect local effects, select top sensitivity cases, redraw
 sensitivity lineplots, and optionally rank convergence cases against a
 reference group profile.
+}
+\details{
+Every scenario refits the same selected terms and group slopes.
+The collected effects include conditional standard errors, intervals
+and reference values in the original measurement units.
 }

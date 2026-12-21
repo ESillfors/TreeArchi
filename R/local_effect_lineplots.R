@@ -123,7 +123,9 @@ save_local_effect_lineplots <- function(local_effects,
 
     safe_ggsave(file.path(out_dir, paste0(out_name, ".png")), p, width = 16.5, height = 7.2, dpi = 600)
     safe_ggsave(file.path(out_dir, paste0(out_name, ".pdf")), p, width = 16.5, height = 7.2, dpi = 600)
-    safe_ggsave(file.path(out_dir, paste0(out_name, ".svg")), p, width = 16.5, height = 7.2, dpi = 600)
+    if (requireNamespace("svglite", quietly = TRUE)) {
+      safe_ggsave(file.path(out_dir, paste0(out_name, ".svg")), p, width = 16.5, height = 7.2, dpi = 600)
+    }
 
     plots[[out_name]] <- p
   }

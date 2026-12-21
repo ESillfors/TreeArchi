@@ -1,14 +1,34 @@
-fit_lmer <- function(formula_obj, dat) {
-  lme4::lmer(
+#' Fit an LMM by maximum likelihood with TreeArchi's fixed settings
+#'
+#' @param formula_obj Model formula.
+#' @param dat Data frame.
+#' @param inference If `TRUE` and lmerTest is installed, fit with
+#'   `lmerTest::lmer()` so that p-values are available; otherwise `lme4::lmer()`.
+#' @param na_action Missing-value handling. Model selection uses
+#'   `stats::na.fail` so that every candidate model uses the same rows.
+#' @keywords internal
+#' @noRd
+fit_lmer <- function(formula_obj, dat, inference = FALSE, na_action = stats::na.omit) {
+  use_lmertest <- inference && requireNamespace("lmerTest", quietly = TRUE)
+  fitter <- if (use_lmertest) lmerTest::lmer else lme4::lmer
+  tryCatch(fitter(
     formula_obj,
     data = dat,
     REML = FALSE,
+    na.action = na_action,
     control = lme4::lmerControl(
       optimizer = "bobyqa",
       optCtrl = list(maxfun = 2e5),
       check.scaleX = "warning"
     )
-  )
+  ), error = function(e) {
+    # Older lmerTest binaries built against lme4 1.x can lack this import
+    # on lme4 2.x. Only this namespace failure permits a fallback.
+    if (!use_lmertest || !grepl("forceNewMerMod", conditionMessage(e), fixed = TRUE)) stop(e)
+    warning("Incompatible lmerTest build. Reinstall lmerTest against the current lme4. ",
+            "Using lme4 without Satterthwaite inference for this fit.")
+    fit_lmer(formula_obj, dat, inference = FALSE, na_action = na_action)
+  })
 }
 
 make_formula <- function(resp, fixed_terms, rand_terms) {
@@ -33,84 +53,10 @@ build_int_quad_terms <- function(x_vars) {
   unique(c(lin_terms, int_terms, quad_terms))
 }
 
-backward_select_lmm <- function(dat, resp, forced, candidates, rand_terms,
-                                criterion = c("BIC"),
-                                independent = FALSE,
-                                tol = 1e-9) {
-
-  criterion <- match.arg(criterion)
-
-  current_terms <- unique(c(forced, candidates))
-  current_form  <- make_formula(resp, current_terms, rand_terms)
-  current_mod   <- fit_lmer(current_form, dat)
-  current_ic_v  <- stats::BIC(current_mod)
-
-  history <- list()
-  step <- 0
-  improved <- TRUE
-
-  while (improved) {
-    improved <- FALSE
-    step <- step + 1
-
-    drop_candidates <- setdiff(current_terms, forced)
-    if (length(drop_candidates) == 0) break
-
-    trials <- purrr::map_dfr(drop_candidates, function(term_to_drop) {
-      trial_terms <- setdiff(current_terms, term_to_drop)
-
-      if (!independent) {
-        ints <- trial_terms[grepl(":", trial_terms, fixed = TRUE)]
-        if (length(ints) > 0) {
-          mains_needed <- unique(unlist(strsplit(ints, ":", fixed = TRUE)))
-          if (term_to_drop %in% mains_needed) {
-            return(tibble::tibble(drop = term_to_drop, ok = FALSE, crit = NA_real_))
-          }
-        }
-      }
-
-      trial_form <- make_formula(resp, trial_terms, rand_terms)
-      trial_mod  <- tryCatch(fit_lmer(trial_form, dat), error = function(e) NULL)
-      if (is.null(trial_mod)) {
-        return(tibble::tibble(drop = term_to_drop, ok = FALSE, crit = NA_real_))
-      }
-
-      crit_v <- stats::BIC(trial_mod)
-      tibble::tibble(drop = term_to_drop, ok = TRUE, crit = crit_v, model = list(trial_mod))
-    })
-
-    trials_ok <- dplyr::arrange(
-      dplyr::filter(trials, ok),
-      crit
-    )
-    if (nrow(trials_ok) == 0) break
-
-    best <- dplyr::slice(trials_ok, 1)
-
-    if (is.finite(best$crit) && best$crit < (current_ic_v - tol)) {
-      term_drop     <- best$drop
-      current_terms <- setdiff(current_terms, term_drop)
-      current_mod   <- best$model[[1]]
-      current_ic_v  <- best$crit
-
-      history[[length(history) + 1]] <- tibble::tibble(
-        step = step,
-        dropped = term_drop,
-        criterion = "BIC",
-        crit_value = current_ic_v,
-        terms_remaining = paste(current_terms, collapse = " + ")
-      )
-
-      improved <- TRUE
-    }
+fixed_formula <- function(formula) {
+  if (requireNamespace("reformulas", quietly = TRUE)) {
+    reformulas::nobars(formula)
+  } else {
+    lme4::nobars(formula)
   }
-
-  hist_df <- if (length(history) == 0) tibble::tibble() else dplyr::bind_rows(history)
-
-  list(
-    model = current_mod,
-    terms = current_terms,
-    history = hist_df,
-    BIC = current_ic_v
-  )
 }

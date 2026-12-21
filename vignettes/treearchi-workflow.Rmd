@@ -402,3 +402,162 @@ d1$plots$pearson_original
 </div>
 
 </details>
+
+## Decision 2: Which dimensions of size are accounted for?
+
+<div class="question">How does projected crown area vary with tree height at a given tree volume?</div>
+
+| Step | Purpose | Output | Path |
+|:--|:--|:--|:--|
+| Choose size controls | Define the comparison | Forced and candidate predictors | Core |
+| Fit and select | Identify supported terms | Selected model and search history | Core |
+| Check | Inspect residuals and influence | Diagnostic figure | Core |
+| Interpret | Read effects at different sizes | Local effects and intervals | Core |
+| Compare groups | Test differences among plots | Group tests and contrasts | Optional |
+| Check sensitivity | Explore the influence of extreme trees | Trimming gradient | Optional |
+
+**Overall tree size.** Choose one forced control, such as DBH or tree
+volume. Tree volume stays in every model here.
+
+**Crown size.** We offer alpha volume as a candidate. This controls for
+crown size only if selection retains it. Other effects are then conditional
+on crown size. To leave crown size out, omit all crown-size candidates.
+
+### Fit and select
+
+Use the same synthetic CSV and output folder as in Decision 1. This small
+example keeps one search path at each step. The default beam width is 10.
+
+```{r fit-main, warning=FALSE}
+predictors <- c("tree_height_m", "csh_raw", "alpha_volume_m3")
+fit <- run_treearchi_mlr(
+  data_path, out_base,
+  response_var = "projected_area_m2",
+  forced_var = "tree_vol_m3",
+  predictor_vars = predictors,
+  beam_width = 1L,
+  make_coef_plot = FALSE,
+  make_local_effect_lineplots = FALSE
+)
+selected <- fit$model_result$selected$terms
+selected
+```
+
+Selection keeps the main effects of every retained interaction or squared
+term. The bounded BIC search can miss models outside the beam.
+
+### Check the model
+
+Look for curvature or a widening spread in the residuals, departures from
+the Q–Q line and influential trees. In this simulation genus was assigned
+at random. The fit is singular because the estimated genus variance is
+effectively zero. Check the random-effect structure before interpreting
+such a fit in a study.
+
+<div class="figure-panel">
+
+```{r model-checks, fig.width=12.4, fig.height=8.5, fig.alt='Residuals, normal Q–Q plot, scale-location and leverage for the synthetic mixed model.'}
+fit$diagnostics$p_combined
+```
+
+</div>
+
+### Interpret local effects
+
+Low, medium and high are tertile means on the analysis scale. The table
+shows their equivalents in metres for tree height and crown start height.
+Other centred predictors are held at zero.
+
+```{r height-effects}
+height_effects <- subset(fit$local_effects,
+  focal_var == "tree_height_m" & partner_var == "csh_raw",
+  select = c(focal_class, focal_original, partner_class, partner_original,
+             n_cell, local_beta, lower, upper)
+)
+```
+
+<div class="table-wrap">
+
+```{r effects-table, echo=FALSE}
+knitr::kable(height_effects, format = "html", digits = 3,
+  col.names = c("Height level", "Height (m)", "Start level", "Start (m)",
+                "Trees", "local_beta", "lower", "upper"))
+```
+
+</div>
+
+Check the number of trees and the physical meaning of each combination.
+For example, crown start cannot exceed total height. Both height and
+projected crown area use natural logs without shifts, so `local_beta`
+is an elasticity. At the two middle levels, a 1% increase in height
+corresponds locally to about
+`r sprintf("%.2f", abs(height_effects$local_beta[5]))`% less crown area.
+The 95% intervals are conditional on the selected model and exclude
+selection uncertainty.
+
+## Optional extensions
+
+### Compare plots
+
+Refit the selected terms once. Allow the height slope to vary among plots.
+The group tests are saved in `GROUP_TERM_TESTS.csv`.
+
+```{r compare-plots, warning=FALSE, results='hide'}
+by_plot <- run_treearchi_group_mlr(
+  data_path, out_base,
+  response_var = "projected_area_m2", group_var = "plot",
+  predictor_vars = predictors, selected_terms = selected,
+  group_slopes = "tree_height_m", lmh_within_group = FALSE,
+  run_diagnostics = FALSE, make_coef_plot = FALSE, make_group_lineplots = FALSE
+)
+```
+
+<div class="table-wrap">
+
+```{r plot-tests, echo=FALSE}
+knitr::kable(by_plot$group_tests, format = "html", digits = 3)
+```
+
+</div>
+
+Each difference compares a plot's height effect with the equally weighted
+mean across all plots at the same pooled levels. Here both heights are
+at their middle levels. Fewer than three trees in a cell flags extrapolation.
+
+```{r plot-differences}
+contrasts_at_mid <- subset(by_plot$group_differences,
+  focal_var == "tree_height_m" & partner_var == "csh_raw" &
+  focal_class == "medium" & partner_class == "medium",
+  select = c(group_level, difference, lower, upper, n_cell, extrapolation)
+)
+```
+
+<div class="table-wrap">
+
+```{r plot-differences-table, echo=FALSE}
+knitr::kable(contrasts_at_mid, format = "html", digits = 3)
+```
+
+</div>
+
+### Check sensitivity
+
+Trim the tallest trees in P1 and refit the same model at each step.
+The gradient connects the resulting curves. P2 and P3 show untrimmed
+reference profiles. Run this optional example separately.
+
+```{r sensitivity, eval=FALSE}
+sensitivity <- run_treearchi_sensitivity(
+  data_path, out_base, response_var = "projected_area_m2", group_var = "plot",
+  predictor_vars = predictors, selected_terms = selected,
+  group_slopes = "tree_height_m", lmh_within_group = FALSE,
+  target_groups = "P1", trim_vars = "tree_height_m",
+  trim_tails = "upper", trim_props = c(0, 0.1, 0.2),
+  run_diagnostics = FALSE, redraw_lineplots = FALSE
+)
+plot_treearchi_sensitivity_gradient(
+  sensitivity$effects, target_group = "P1", reference_groups = c("P2", "P3"),
+  trim_var = "tree_height_m", trim_tail = "upper",
+  focal_var = "tree_height_m", partner_var = "csh_raw"
+)
+```

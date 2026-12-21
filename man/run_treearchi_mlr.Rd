@@ -16,7 +16,9 @@ run_treearchi_mlr(
   make_coef_plot = TRUE,
   make_diagnostics = TRUE,
   make_local_effect_lineplots = TRUE,
-  label_n = 5
+  label_n = 5,
+  beam_width = 10L,
+  bic_window = 2
 )
 }
 \arguments{
@@ -43,6 +45,12 @@ run_treearchi_mlr(
 \item{make_local_effect_lineplots}{Whether to draw local effect lines.}
 
 \item{label_n}{Number of observations to label in diagnostics.}
+
+\item{beam_width}{Maximum number of improving models kept at each depth.}
+
+\item{bic_window}{Maximum BIC distance from the best model at a depth
+for retention in the beam. The forced variable always stays. Selection
+preserves the main effects of all squares and interactions.}
 }
 \value{
 A list with output paths, analysed data, fitted models, effects,

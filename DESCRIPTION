@@ -23,14 +23,13 @@ Imports:
     magrittr,
     patchwork,
     performance,
-    purrr,
     readr,
     stats,
     stringr,
     tibble,
     tidyr,
     utils
-Suggests: knitr, lmerTest, rmarkdown
+Suggests: knitr, lmerTest, reformulas, rmarkdown, svglite
 VignetteBuilder: knitr
 URL: https://github.com/ESillfors/TreeArchi
 BugReports: https://github.com/ESillfors/TreeArchi/issues

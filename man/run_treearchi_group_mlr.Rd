@@ -2,19 +2,21 @@
 % Please edit documentation in R/run_treearchi_group_mlr.R
 \name{run_treearchi_group_mlr}
 \alias{run_treearchi_group_mlr}
-\title{Run group-specific TreeArchi MLR workflow}
+\title{Compare groups using a selected TreeArchi model}
 \usage{
 run_treearchi_group_mlr(
   data_path,
   out_base,
   response_var,
   group_var,
-  predictor_vars,
+  predictor_vars = NULL,
+  selected_terms,
   group_reference = NULL,
   random_effect_var = "genus",
   id_col = "tls_id",
-  quadratic_vars = NULL,
-  interaction_pairs = NULL,
+  group_slopes = NULL,
+  group_extra_terms = character(),
+  lmh_within_group = TRUE,
   analysis_tag = "GROUP_MLR",
   run_diagnostics = TRUE,
   make_coef_plot = TRUE,
@@ -30,7 +32,11 @@ run_treearchi_group_mlr(
 
 \item{group_var}{Grouping variable.}
 
-\item{predictor_vars}{Predictor variables.}
+\item{predictor_vars}{Optional additional predictor columns for matching
+the complete-case sample. The selected main effects are included automatically.}
+
+\item{selected_terms}{Required vector of fixed-effect labels from the main
+model or path to its selected_terms.csv.}
 
 \item{group_reference}{Reference group used in group MLR models.}
 
@@ -38,9 +44,16 @@ run_treearchi_group_mlr(
 
 \item{id_col}{ID column.}
 
-\item{quadratic_vars}{Quadratic variables.}
+\item{group_slopes}{Main effects with group-specific slopes. The default
+includes all selected main effects. Use character(0) for intercepts only.}
 
-\item{interaction_pairs}{Interaction pairs.}
+\item{group_extra_terms}{Selected squares or interactions, without the
+group prefix, whose coefficients may differ by group. Their predictors
+must also have group-specific slopes.}
+
+\item{lmh_within_group}{Use within-group rather than pooled tertile means
+for per-group tables and figures. Within-group levels mix differences
+in relationships with differences in size distributions.}
 
 \item{analysis_tag}{Analysis tag.}
 
@@ -51,9 +64,13 @@ run_treearchi_group_mlr(
 \item{make_group_lineplots}{Whether to draw group-specific effect lines.}
 }
 \value{
-Invisibly, a list with model, formula, data, fixed effects,
-local effects and output directory.
+Invisibly, a list with model, formula, data, fixed effects, group
+tests, local effects, pooled group differences and the output directory.
 }
 \description{
-Run group-specific TreeArchi MLR workflow
+Refits the selected terms once with a group intercept and specified
+group interactions. No model selection is performed. Group differences
+use pooled tertile means and the unweighted mean of the groups.
+Intervals are conditional on selection. A cell with fewer than three
+observations is marked as extrapolation.
 }

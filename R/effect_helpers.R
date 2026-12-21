@@ -1,5 +1,5 @@
 flip_test <- function(model, dat, response, x_vars) {
-  fixed_terms <- attr(stats::terms(lme4::nobars(stats::formula(model))), "term.labels")
+  fixed_terms <- attr(stats::terms(fixed_formula(stats::formula(model))), "term.labels")
   fixed_terms <- fixed_terms[fixed_terms != ""]
   fixed_terms <- fixed_terms[!grepl(":", fixed_terms, fixed = TRUE)]
   fixed_terms <- fixed_terms[!grepl("^I\\(.+\\^2\\)$", fixed_terms)]
@@ -36,72 +36,6 @@ flip_test <- function(model, dat, response, x_vars) {
   dplyr::bind_rows(out)
 }
 
-get_fixef_safe <- function(model, term) {
-  cf <- lme4::fixef(model)
-  if (term %in% names(cf)) return(unname(cf[[term]]))
-  NA_real_
-}
-
-find_quad_term_exact <- function(var, coef_names) {
-  cand <- paste0("I(", var, "^2)")
-  if (cand %in% coef_names) return(cand)
-  NA_character_
-}
-
-get_interaction_rows_for_focal <- function(model, focal_var) {
-  td <- broom.mixed::tidy(model, effects = "fixed", conf.int = TRUE)
-  td <- td %>% dplyr::filter(term != "(Intercept)")
-
-  int_rows <- td %>%
-    dplyr::filter(grepl(":", term, fixed = TRUE)) %>%
-    dplyr::mutate(
-      part1 = vapply(strsplit(term, ":", fixed = TRUE), `[`, character(1), 1),
-      part2 = vapply(strsplit(term, ":", fixed = TRUE), `[`, character(1), 2)
-    ) %>%
-    dplyr::filter(part1 == focal_var | part2 == focal_var) %>%
-    dplyr::mutate(
-      partner_var = ifelse(part1 == focal_var, part2, part1)
-    )
-
-  int_rows
-}
-
-compute_marginal_effect_vector <- function(model, dat, focal_var) {
-  cf <- lme4::fixef(model)
-  coef_names <- names(cf)
-
-  if (!focal_var %in% names(dat)) return(rep(NA_real_, nrow(dat)))
-  if (!is.numeric(dat[[focal_var]])) return(rep(NA_real_, nrow(dat)))
-
-  out <- rep(0, nrow(dat))
-
-  beta_main <- if (focal_var %in% coef_names) unname(cf[[focal_var]]) else 0
-  out <- out + beta_main
-
-  int_rows <- get_interaction_rows_for_focal(model, focal_var)
-  if (nrow(int_rows) > 0) {
-    for (i in seq_len(nrow(int_rows))) {
-      partner <- int_rows$partner_var[i]
-      beta_int <- int_rows$estimate[i]
-      if (partner %in% names(dat) && is.numeric(dat[[partner]])) {
-        x_partner <- dat[[partner]]
-        x_partner[!is.finite(x_partner)] <- NA_real_
-        out <- out + beta_int * x_partner
-      }
-    }
-  }
-
-  quad_term <- find_quad_term_exact(focal_var, coef_names)
-  if (!is.na(quad_term)) {
-    beta_quad <- unname(cf[[quad_term]])
-    xk <- dat[[focal_var]]
-    xk[!is.finite(xk)] <- NA_real_
-    out <- out + 2 * beta_quad * xk
-  }
-
-  out
-}
-
 make_3class_means <- function(x) {
   out_class <- rep(NA_character_, length(x))
   ok <- is.finite(x)
@@ -127,93 +61,80 @@ make_3class_means <- function(x) {
   list(class = out_class, means = means)
 }
 
-compute_local_effects_table <- function(model, dat) {
-  coef_names <- names(lme4::fixef(model))
-
-  fixed_terms <- attr(stats::terms(lme4::nobars(stats::formula(model))), "term.labels")
-  fixed_terms <- fixed_terms[fixed_terms != ""]
-  fixed_terms <- fixed_terms[!grepl("^I\\(.+\\^2\\)$", fixed_terms)]
-
-  main_terms_formula <- fixed_terms[!grepl(":", fixed_terms, fixed = TRUE)]
-  int_parts <- coef_names[grepl(":", coef_names, fixed = TRUE)]
-  int_parts <- unique(unlist(strsplit(int_parts, ":", fixed = TRUE)))
-  quad_parts <- coef_names[grepl("^I\\(.+\\^2\\)$", coef_names)]
-  quad_parts <- sub("^I\\((.+)\\^2\\)$", "\\1", quad_parts)
-
-  basis_terms <- unique(c(main_terms_formula, int_parts, quad_parts))
-  basis_terms <- basis_terms[basis_terms %in% names(dat)]
-  basis_terms <- basis_terms[vapply(basis_terms, function(v) is.numeric(dat[[v]]), logical(1))]
-
-  all_out <- list()
-
-  for (focal_var in basis_terms) {
-    beta_main <- get_fixef_safe(model, focal_var)
-    if (!is.finite(beta_main)) beta_main <- 0
-
-    focal_info  <- make_3class_means(dat[[focal_var]])
-    focal_means <- focal_info$means
-
-    quad_term <- find_quad_term_exact(focal_var, coef_names)
-    beta_quad <- if (!is.na(quad_term)) get_fixef_safe(model, quad_term) else 0
-    if (!is.finite(beta_quad)) beta_quad <- 0
-
-    marg_vec <- compute_marginal_effect_vector(model, dat, focal_var)
-    overall_local_beta <- mean(marg_vec, na.rm = TRUE)
-
-    int_rows <- get_interaction_rows_for_focal(model, focal_var)
-
-    if (nrow(int_rows) == 0) {
-      out <- tibble::tibble(
-        focal_var = focal_var,
-        focal_class = c("low", "medium", "high"),
-        partner_var = NA_character_,
-        partner_class = NA_character_,
-        focal_mean = unname(focal_means[c("low", "medium", "high")]),
-        partner_mean = NA_real_,
-        beta_main = beta_main,
-        beta_int = NA_real_,
-        beta_quad = beta_quad,
-        local_beta = beta_main + 2 * beta_quad * unname(focal_means[c("low", "medium", "high")]),
-        overall_local_beta = overall_local_beta
-      )
-      all_out[[length(all_out) + 1]] <- out
-    }
-
-    if (nrow(int_rows) > 0) {
-      for (ii in seq_len(nrow(int_rows))) {
-        partner_var <- int_rows$partner_var[ii]
-        beta_int <- int_rows$estimate[ii]
-
-        if (!partner_var %in% names(dat)) next
-        if (!is.numeric(dat[[partner_var]])) next
-
-        partner_info  <- make_3class_means(dat[[partner_var]])
-        partner_means <- partner_info$means
-
-        grid_df <- expand.grid(
-          focal_class = c("low", "medium", "high"),
-          partner_class = c("low", "medium", "high"),
-          stringsAsFactors = FALSE
-        ) %>%
-          tibble::as_tibble() %>%
-          dplyr::mutate(
-            focal_var = focal_var,
-            partner_var = partner_var,
-            focal_mean = unname(focal_means[focal_class]),
-            partner_mean = unname(partner_means[partner_class]),
-            beta_main = beta_main,
-            beta_int = beta_int,
-            beta_quad = beta_quad,
-            local_beta = beta_main + beta_int * partner_mean + 2 * beta_quad * focal_mean,
-            overall_local_beta = overall_local_beta
-          )
-
-        all_out[[length(all_out) + 1]] <- grid_df
-      }
+# Main and group tables use the same reference levels and term order.
+effect_grid <- function(dat, terms, in_group = rep(TRUE, nrow(dat)),
+                        within_group = FALSE, include_singles = FALSE) {
+  vars <- intersect(terms, names(dat))
+  pairs <- strsplit(terms[grepl(":", terms, fixed = TRUE)], ":", fixed = TRUE)
+  rows <- if (within_group) in_group else rep(TRUE, nrow(dat))
+  refs <- lapply(dat[rows, vars, drop = FALSE], make_3class_means)
+  member <- in_group[rows]
+  levels3 <- c("low", "medium", "high")
+  grids <- list()
+  for (focal in vars) {
+    partners <- unlist(lapply(pairs, function(pair) {
+      if (focal %in% pair) setdiff(pair, focal)
+    }), use.names = FALSE)
+    if (include_singles || !length(partners)) partners <- c(partners, NA_character_)
+    for (partner in partners) {
+      single <- is.na(partner)
+      g <- expand.grid(focal_class = levels3, partner_class = if (single) NA_character_ else levels3,
+                       stringsAsFactors = FALSE, KEEP.OUT.ATTRS = FALSE)
+      g$focal_var <- focal
+      g$partner_var <- partner
+      g$focal_mean <- unname(refs[[focal]]$means[g$focal_class])
+      g$partner_mean <- if (single) NA_real_ else unname(refs[[partner]]$means[g$partner_class])
+      # Count the actual rank-based cells at the same cutpoints as the means.
+      fc <- refs[[focal]]$class[member]
+      counts <- if (single) table(fc) else table(fc, refs[[partner]]$class[member])
+      g$n_cell <- as.integer(counts)
+      grids[[length(grids) + 1L]] <- g
     }
   }
+  grid <- dplyr::bind_rows(grids)
+  info <- attr(dat, "transforms")
+  grid$focal_original <- reference_original(grid$focal_mean, grid$focal_var, info)
+  grid$partner_original <- reference_original(grid$partner_mean, grid$partner_var, info)
+  grid$extrapolation <- grid$n_cell < 3L
+  tibble::as_tibble(grid)
+}
 
-  dplyr::bind_rows(all_out)
+effect_at <- function(grid, i) {
+  focal <- grid$focal_var[i]
+  partner <- grid$partner_var[i]
+  if (is.na(partner)) return(stats::setNames(list(grid$focal_mean[i]), focal))
+  stats::setNames(list(grid$focal_mean[i], grid$partner_mean[i]), c(focal, partner))
+}
+
+evaluate_effects <- function(model, grid, dummy = list()) {
+  ci <- dplyr::bind_rows(lapply(seq_len(nrow(grid)), function(i) {
+    at <- c(effect_at(grid, i), dummy)
+    local_effect_ci(model, grid$focal_var[i], at)
+  }))
+  grid$local_beta <- ci$estimate
+  grid$se <- ci$se
+  grid$lower <- ci$lower
+  grid$upper <- ci$upper
+  grid
+}
+
+compute_local_effects_table <- function(model, dat) {
+  terms <- attr(stats::terms(fixed_formula(stats::formula(model))), "term.labels")
+  grid <- evaluate_effects(model, effect_grid(dat, terms))
+  b <- lme4::fixef(model)
+  grid$beta_main <- unname(b[grid$focal_var])
+  grid$beta_quad <- unname(b[mk_sq(grid$focal_var)])
+  grid$beta_quad[is.na(grid$beta_quad)] <- 0
+  pair <- paste(grid$focal_var, grid$partner_var, sep = ":")
+  reverse <- paste(grid$partner_var, grid$focal_var, sep = ":")
+  grid$beta_int <- unname(b[ifelse(pair %in% names(b), pair, reverse)])
+  # For this quadratic model the derivative is affine in the predictors.
+  # Its value at their means equals the mean over the fitted observations.
+  vars <- intersect(terms, names(dat))
+  means <- lapply(dat[vars], mean)
+  overall <- vapply(vars, function(v) local_effect_ci(model, v, means)$estimate, numeric(1))
+  grid$overall_local_beta <- unname(overall[grid$focal_var])
+  grid
 }
 
 summarise_local_effects <- function(local_df) {

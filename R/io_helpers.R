@@ -43,17 +43,17 @@ safe_write_lines <- function(x, path) {
   )
 }
 
-safe_ggsave <- function(filename, plot, width, height, dpi = 340, bg = "white") {
+safe_ggsave <- function(filename, plot, width, height, dpi = 340, bg = "white",
+                        device = NULL, limitsize = TRUE) {
   dir.create(dirname(filename), showWarnings = FALSE, recursive = TRUE)
-  tryCatch(
-    ggplot2::ggsave(filename, plot, width = width, height = height, dpi = dpi, bg = bg),
-    error = function(e) {
-      alt <- file.path(dirname(filename), paste0("ALT_", substr(basename(filename), 1, 60)))
-      ggplot2::ggsave(alt, plot, width = width, height = height, dpi = dpi, bg = bg)
-      message("Could not save plot: ", filename)
-      message("Saved alternative plot instead: ", alt)
-    }
-  )
+  # On Windows the default ragg device can silently truncate long paths,
+  # overwriting different profiles that share the same first 259 characters.
+  if (.Platform$OS.type == "windows" && grepl("\\.png$", filename, ignore.case = TRUE)) {
+    path <- file.path(normalizePath(dirname(filename)), basename(filename))
+    if (nchar(path, type = "bytes") >= 260L) device <- grDevices::png
+  }
+  ggplot2::ggsave(filename, plot, device = device, width = width, height = height,
+                  dpi = dpi, bg = bg, limitsize = limitsize)
 }
 
 read_messy_csv <- function(path) {

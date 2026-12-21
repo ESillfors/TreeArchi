@@ -41,7 +41,8 @@ redraw_treearchi_sensitivity_lineplots <- function(sensitivity_dir,
 
   dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
 
-  dat <- utils::read.csv(effects_file, stringsAsFactors = FALSE)
+  dat <- sensitivity_values(utils::read.csv(effects_file, stringsAsFactors = FALSE,
+                                          colClasses = c(target_group = "character", group_level = "character")))
 
   needed <- c(
     "target_group",
@@ -81,7 +82,6 @@ redraw_treearchi_sensitivity_lineplots <- function(sensitivity_dir,
   dat$focal_var <- as.character(dat$focal_var)
   dat$partner_var <- as.character(dat$partner_var)
   dat$trim_prop <- suppressWarnings(as.numeric(dat$trim_prop))
-  dat$local_beta <- suppressWarnings(as.numeric(dat$local_beta))
 
   dat <- dat[
     is.finite(dat$trim_prop) &
@@ -210,6 +210,9 @@ redraw_treearchi_sensitivity_lineplots <- function(sensitivity_dir,
         linetype = "dashed",
         color = "grey60"
       ) +
+      (if (all(c("lower", "upper") %in% names(dd)))
+        ggplot2::geom_errorbar(ggplot2::aes(ymin = .data$lower, ymax = .data$upper),
+                               width = 0.12, linewidth = 0.6)) +
       ggplot2::geom_line(lineend = "round") +
       ggplot2::geom_point(size = 2.3) +
       ggplot2::facet_grid(partner_class ~ trim_label) +
@@ -262,7 +265,7 @@ redraw_treearchi_sensitivity_lineplots <- function(sensitivity_dir,
 
     out_path <- file.path(out_dir, fname)
 
-    ggplot2::ggsave(
+    safe_ggsave(
       filename = out_path,
       plot = p,
       width = 16,

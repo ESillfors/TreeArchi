@@ -66,29 +66,7 @@ select_treearchi_convergence_cases <- function(
     )
   }
 
-  clean_text <- function(x) {
-    x <- as.character(x)
-    x <- tolower(x)
-    x <- gsub("^log_", "", x)
-    x <- gsub("_", " ", x)
-    x <- gsub("\\.", " ", x)
-    x <- gsub("\\([^\\)]*\\)", "", x)
-    x <- gsub("\\[[^\\]]*\\]", "", x)
-    x <- gsub("\\s+", " ", x)
-    trimws(x)
-  }
-
-  is_forbidden_trim_var <- function(x) {
-    x_clean <- clean_text(x)
-    x_raw <- as.character(x)
-
-    x_raw %in% exclude_trim_vars |
-      grepl("projected", x_clean) |
-      grepl("^cd raw$|^cd$|crown diameter", x_clean)
-  }
-
-  dat <- effects_tbl
-
+  dat <- sensitivity_values(effects_tbl)
   dat$target_group <- as.character(dat$target_group)
   dat$trim_var <- as.character(dat$trim_var)
   dat$trim_tail <- as.character(dat$trim_tail)
@@ -99,7 +77,6 @@ select_treearchi_convergence_cases <- function(
   dat$focal_class <- as.character(dat$focal_class)
   dat$partner_class <- as.character(dat$partner_class)
   dat$trim_prop <- suppressWarnings(as.numeric(dat$trim_prop))
-  dat$local_beta <- suppressWarnings(as.numeric(dat$local_beta))
 
   target_group <- as.character(target_group)
   reference_group <- as.character(reference_group)
@@ -110,7 +87,7 @@ select_treearchi_convergence_cases <- function(
       dat$partner_var != "" &
       is.finite(dat$local_beta) &
       is.finite(dat$trim_prop) &
-      !is_forbidden_trim_var(dat$trim_var),
+      !is_forbidden_trim_var(dat$trim_var, exclude_trim_vars),
     ,
     drop = FALSE
   ]
@@ -149,6 +126,7 @@ select_treearchi_convergence_cases <- function(
     dat$partner_var
   )
 
+  dat <- dat[dat$target_group == target_group, , drop = FALSE]
   target_dat <- dat[
     dat$group_level == target_group,
     ,
@@ -390,6 +368,9 @@ select_treearchi_convergence_cases <- function(
   # Barplot: top convergence cases per interaction
   # ------------------------------------------------------------
 
+  # Keep intervals and original-unit levels attached to individual cells,
+  # separately from the aggregate ranking statistic.
+  save_case_effects(dat, top_tbl, out_dir, "CONVERGENCE")
   plot_tbl <- top_tbl
 
   plot_tbl$trim_percent <- round(plot_tbl$trim_prop * 100)
@@ -483,7 +464,7 @@ select_treearchi_convergence_cases <- function(
       fill = "Convergence\n(before \u2212 after)"
     )
 
-  ggplot2::ggsave(
+  safe_ggsave(
     filename = file.path(out_dir, paste0("TOP", top_n, "_CONVERGENCE_CASES.png")),
     plot = p_top,
     width = 15,

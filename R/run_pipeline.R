@@ -6,6 +6,10 @@
 #' @param make_diagnostics Whether to produce diagnostic plots.
 #' @param make_local_effect_lineplots Whether to draw local effect lines.
 #' @param label_n Number of observations to label in diagnostics.
+#' @param beam_width Maximum number of improving models kept at each depth.
+#' @param bic_window Maximum BIC distance from the best model at a depth
+#'   for retention in the beam. The forced variable always stays. Selection
+#'   preserves the main effects of all squares and interactions.
 #' @return A list with output paths, analysed data, fitted models, effects,
 #'   diagnostics and plots.
 #' @export
@@ -20,19 +24,19 @@ run_treearchi_mlr <- function(data_path,
                               make_coef_plot = TRUE,
                               make_diagnostics = TRUE,
                               make_local_effect_lineplots = TRUE,
-                              label_n = 5) {
+                              label_n = 5,
+                              beam_width = 10L,
+                              bic_window = 2) {
 
   paths <- set_analysis_paths(data_path, out_base)
 
   run_tag <- paste0(
     safe_filename(analysis_tag, 25), "_",
     safe_filename(response_var, 25), "_FORCED_",
-    safe_filename(forced_var, 25), "_",
-    format(Sys.time(), "%Y%m%d_%H%M%S")
+    safe_filename(forced_var, 25)
   )
 
-  out_root <- file.path(paths$out_base, run_tag)
-  dir.create(out_root, recursive = TRUE, showWarnings = FALSE)
+  out_root <- new_run_directory(paths$out_base, run_tag)
 
   dir_model <- file.path(out_root, "01_model")
   dir_coef  <- file.path(out_root, "02_coefficients")
@@ -74,9 +78,11 @@ run_treearchi_mlr <- function(data_path,
     response = response_var,
     forced_var = forced_var,
     x_vars = predictor_vars,
-    rand_terms = rand_terms
+    rand_terms = rand_terms,
+    beam_width = beam_width, bic_window = bic_window, out_dir = dir_model
   )
 
+  safe_write_csv(attr(dat_model, "transforms"), file.path(dir_model, "SHIFT_LOGSELECTIVE.csv"))
   selected_model <- model_res$selected$model
 
   saveRDS(selected_model, file.path(dir_model, "model_selected.rds"))
@@ -116,7 +122,12 @@ run_treearchi_mlr <- function(data_path,
     bic = model_res$selected$BIC,
     predictors_start = paste(predictor_vars, collapse = ", "),
     selected_terms = paste(model_res$selected$terms, collapse = " + "),
-    model_type = "LMM with all 2-way interactions and quadratic terms; backward BIC selection",
+    beam_width = beam_width,
+    bic_window = bic_window,
+    model_type = sprintf(
+      "LMM with all 2-way interactions and quadratic terms; strong-hierarchy beam BIC (width %s, window %s)",
+      beam_width, bic_window
+    ),
     transform_note = "Selective log transform for metric variables; centered after transform"
   )
 
