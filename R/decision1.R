@@ -1,7 +1,7 @@
 #' Explore architectural traits for Decision 1
 #'
 #' Compare distributions, correlations and principal component analysis (PCA)
-#' in one report. Review alternative starting sets for general-to-specific
+#' in one report. Review the starting set for general-to-specific
 #' modelling. The final choice depends on your biological question.
 #'
 #' @param setup A list returned by [setup_treearchi_data()] or
@@ -18,103 +18,21 @@
 #'   `list(dhr = c("dbh_m", "tree_height_m"))`. Names and inputs must be
 #'   columns of the setup data. If omitted, use `setup$derived_from` when
 #'   present. Only pairs present in this run are marked.
-#' @param show_pcs By default, show the first eight available components
-#'   and any more needed to explain at least 80 percent of the variance.
-#'   Supply a positive integer to override the display count. All scores
-#'   and loadings are saved.
-#'
-#' @details
-#' To compare a different subset, reuse the same setup. For example:
-#' ```r
-#' selected_traits <- c("dbh_m", "tree_height_m")
-#' alternative <- run_treearchi_trait_selection(setup, traits = selected_traits)
-#' alternative$pca$trait_correlations
-#' ```
-#'
-#' Distributions use the finite values of each trait separately. Traits in
-#' `setup$log_vars` are shown on the original and natural log scales. The
-#' analysis applies each log once, leaving the setup data unchanged.
-#' A grouped density curve needs at least two distinct finite values.
-#' When a group has a single observation or no variation, only the median
-#' is shown. Counts include groups with no finite observations.
-#'
-#' Both Pearson matrices, optional Spearman correlations and PCA use the same
-#' rows with finite values for every selected trait. At least three such trees
-#' and variation in every trait are required. No values are imputed. Compare
-#' `n_complete` and the score IDs after changing subsets.
-#'
-#' Compatibility uses the absolute Pearson correlation after the requested
-#' transformations. Free means below 0.7, Judgment means 0.7 to below 0.9,
-#' and Avoid means at least 0.9. Classes use unrounded coefficients. A
-#' declared mathematical dependency is a separate flag and can be important
-#' even when the correlation is low. These associations can reflect tree size.
-#'
-#' PCA uses [stats::prcomp()] on the analysis scale with centering and unit
-#' variance scaling. The largest absolute loading on each component is oriented
-#' positively. Trait-PC correlations are correlations with scores. Components
-#' with effectively zero variance have undefined correlations and are omitted
-#' from the heatmap. The ordering uses the strongest absolute association
-#' among the displayed components.
-#'
-#' @section Candidate trait sets:
-#' Each trait is associated with its strongest absolute trait-PC correlation
-#' across all non-null components, regardless of `show_pcs`. A group requires
-#' the same strongest component, absolute trait-PC correlations of at least
-#' 0.70 and absolute Pearson correlations of at least 0.90 on the analysis
-#' scale. The signs of each pair must agree with their relative directions
-#' on the component. Complete linkage groups the strongest supported pairs
-#' first and requires every pair in a group to qualify. These cutoffs are
-#' screening heuristics. Size or a shared calculation can also explain overlap.
-#'
-#' Start with all ungrouped traits and the first trait in each group
-#' without declared inputs outside that group, using input order to break
-#' ties or if every choice has such inputs. Each alternative swaps
-#' one representative. In each draft, a calculated trait is set aside if
-#' any declared input is included. Duplicate drafts and strict subsets
-#' of other drafts are omitted. See `checks$set_aside` for these calculated
-#' traits. These choices affect only the editable suggestions.
-#' Consider the distribution, response to transformation, measurement quality
-#' and biological relevance of each choice. Edit a set before reusing it as
-#' `traits` and supply the same `derived_from` list. A rerun needs at least
-#' two traits. No suggestion changes the input, PCA or correlations.
-#'
-#' Each set is checked for direct links between derived traits and any of
-#' their declared inputs. In `checks$dependencies`, an empty string means
-#' no declared links in that set and `NA` means no definitions supplied.
-#' `linear_original` and `linear_analysis` flag numerical rank deficiency
-#' on the common sample after centering and scaling (QR tolerance 1e-10).
-#' These are `NA` with as many or more traits than trees. Rank checks cannot
-#' rule out nonlinear or undeclared calculations. `strong_pairs` lists any
-#' remaining Avoid pairs for separate review. Numerical warnings are advisory.
-#'
-#' Each call creates a new `01_decision1_*` folder under `setup$out_base`.
-#' It contains Decision_1.pdf, decision1.rds (results and settings without
-#' plots), distributions.csv, correlations.csv, pca_traits.csv and
-#' pca_scores.csv. Read score IDs as text to preserve leading zeros.
-#'
-#' @return Invisibly, a list with `traits`, `labels`, `log_vars`, `settings`,
-#'   `group_by`, `groups`, `derived_from`, `out_dir` and the following results:
-#'   * `n_obs`, `n_complete`, `ids` and `included` describe all observations
-#'     and the logical mask for the common analytical sample.
-#'   * `distributions` contains counts and summaries by trait, scale and group.
-#'   * `correlations` contains `pearson_original`, `pearson` (after transformations),
-#'     optional `spearman`, `compatibility` and `derived` matrices and the
-#'     `pairs` table used for the correlation CSV.
-#'   * `pca` contains `trait_correlations`, `displayed`, `trait_order`,
-#'     `variance` (eigenvalues, proportions and cumulative proportions),
-#'     `loadings`, `scores` with observation IDs, `center` and `scale`.
-#'   * `candidates` contains `groups` of possible substitutes, `retained`
-#'     individual traits common to all sets, editable vectors in `sets`, one row of
-#'     `checks` per set, per-trait `evidence` and the `min_pc` and `min_pair`
-#'     thresholds. Evidence includes the finite count for each distribution,
-#'     the strongest component and its correlation, and the weakest absolute
-#'     within-group Pearson correlation on each scale. These suggestions
-#'     are also saved in decision1.rds.
-#'   * `plots` contains `candidates`, `distributions`, `pearson_original`, `correlations`
-#'     (after transformations), `compatibility`, optional `spearman`,
-#'     `trait_pc`, `scree`, `scores` and the legacy `loadings` plot. The
-#'     original Pearson, Spearman, scree, score and loading plots are
-#'     supplementary and remain available here outside the PDF workflow.
+#' @param show_pcs Optional number of active components to display.
+#' @param response Response column, excluded from the starting predictors.
+#' @param density_traits Traits to include on the distribution page.
+#' @param pca_traits Traits for PCA. Correlations still use all selected traits.
+#' @param pca_cumulative Cumulative variance target in (0, 1].
+#' @details The PDF presents densities, Pearson correlations, sorted PCA bars
+#'   and correlation circles, followed by the proposed starting set. Correlation
+#'   strength alone never excludes a trait. Original and analysis scales are
+#'   checked for exact linear dependence in input order, with declared
+#'   calculations considered last. The AmazonFACE preset adds three ratio
+#'   declarations and prevents the height, crown start and depth triple.
+#' @return A list with original and transformed measurements, settings,
+#'   identifiers, distributions, correlations, PCA results, plots and an
+#'   output directory. The starting table is in `candidates$table` and
+#'   editable predictors are in `candidates$retained`.
 #' @examples
 #' path <- tempfile(fileext = ".csv")
 #' writeLines(c("dbh_m,tree_height_m,tree_vol_m3", "0.2,15,0.3",
@@ -124,12 +42,13 @@
 #' d1 <- run_treearchi_trait_selection(setup)
 #' d1$correlations$pairs
 #' d1$pca$trait_correlations
-#' d1$candidates$checks
+#' d1$candidates$table
 #' selected_traits <- d1$candidates$sets[[1]]
 #' @export
 run_treearchi_trait_selection <- function(setup, traits = setup$traits, group_by = NULL,
                                           spearman = FALSE, derived_from = setup[["derived_from"]],
-                                          show_pcs = NULL) {
+                                          show_pcs = NULL, response = NULL, density_traits = response,
+                                          pca_traits = traits, pca_cumulative = 0.80) {
   if (!is.list(setup) || !is.data.frame(setup$data) ||
       !all(c("traits", "log_vars", "labels", "ids", "out_base") %in% names(setup)) ||
       length(setup$ids) != nrow(setup$data)) {
@@ -150,6 +69,23 @@ run_treearchi_trait_selection <- function(setup, traits = setup$traits, group_by
   }
   groups <- decision1_groups(setup$data, group_by)
   traits <- unname(traits)
+  if (is.null(response)) {
+    response <- if ("projected_area_m2" %in% traits) "projected_area_m2" else traits[1]
+  }
+  if (length(response) != 1L || !response %in% traits) stop("Choose one response from traits.")
+  if (is.null(density_traits)) density_traits <- response
+  validate_plot_traits(density_traits, traits)
+  validate_plot_traits(pca_traits, traits, 2L)
+  if (length(pca_cumulative) != 1L || !is.numeric(pca_cumulative) ||
+      !is.finite(pca_cumulative) || pca_cumulative <= 0 || pca_cumulative > 1) {
+    stop("pca_cumulative must be in (0, 1].")
+  }
+  height_identity <- NULL
+  if (identical(setup$preset, "amazonface")) {
+    height_identity <- c("tree_height_m", "csh_raw", "ch_raw")
+    defaults <- amazonface_dependencies(traits)
+    for (v in names(defaults)) derived_from[[v]] <- union(derived_from[[v]], defaults[[v]])
+  }
   derived <- decision1_dependencies(derived_from, names(setup$data), traits)
   labels <- setup$labels[traits]
   logs <- intersect(traits, setup$log_vars)
@@ -179,10 +115,12 @@ run_treearchi_trait_selection <- function(setup, traits = setup$traits, group_by
   dist <- decision1_distributions(original, x, logs, labels, groups)
   correlations <- decision1_correlations(original[keep, , drop = FALSE], complete,
                                          spearman, derived)
-  pca <- decision1_pca(complete, setup$ids[keep], show_pcs)
+  pca <- decision1_pca(complete[, pca_traits, drop = FALSE], setup$ids[keep], show_pcs, pca_cumulative)
   settings <- list(spearman = spearman, show_pcs = length(pca$displayed), thresholds = decision1_thresholds,
                    log_base = "natural", center = TRUE, scale = TRUE)
-  result <- list(traits = traits, labels = labels, log_vars = logs, settings = settings,
+  result <- list(response = response, density_traits = density_traits, pca_traits = pca_traits,
+                 pca_cumulative = pca_cumulative, height_identity = height_identity,
+                 original = original, analysis = x, traits = traits, labels = labels, log_vars = logs, settings = settings,
                  group_by = group_by, groups = groups, derived_from = derived_from,
                  n_obs = nrow(x), n_complete = nrow(complete), ids = setup$ids, included = keep,
                  distributions = dist, correlations = correlations, pca = pca,
@@ -200,8 +138,10 @@ run_treearchi_trait_selection <- function(setup, traits = setup$traits, group_by
 #' @export
 run_treearchi_decision1 <- function(setup, traits = setup$traits, group_by = NULL,
                                     spearman = TRUE, derived_from = setup[["derived_from"]],
-                                    show_pcs = NULL) {
-  run_treearchi_trait_selection(setup, traits, group_by, spearman, derived_from, show_pcs)
+                                    show_pcs = NULL, response = NULL, density_traits = response,
+                                          pca_traits = traits, pca_cumulative = 0.80) {
+  run_treearchi_trait_selection(setup, traits, group_by, spearman, derived_from, show_pcs,
+                                 response, density_traits, pca_traits, pca_cumulative)
 }
 
 decision1_groups <- function(data, group_by) {
@@ -292,7 +232,7 @@ decision1_correlations <- function(original, x, spearman, links) {
        compatibility = compatibility, derived = derived, pairs = pairs)
 }
 
-decision1_pca <- function(x, ids, show_pcs = NULL) {
+decision1_pca <- function(x, ids, show_pcs = NULL, cumulative = 0.80) {
   fit <- stats::prcomp(x, center = TRUE, scale. = TRUE)
   # Orient each axis consistently for the scores, loadings and correlations.
   flip <- apply(fit$rotation, 2, function(v) sign(v[which.max(abs(v))]))
@@ -310,7 +250,7 @@ decision1_pca <- function(x, ids, show_pcs = NULL) {
   active <- proportion > .Machine$double.eps
   r_pc[, !active] <- NA_real_
   if (is.null(show_pcs)) {
-    show_pcs <- max(8L, which(variance$cumulative >= 0.8 - 1e-14)[1L])
+    show_pcs <- which(variance$cumulative >= cumulative - 1e-14)[1L]
   }
   displayed <- pcs[seq_len(min(show_pcs, sum(active)))]
   strength <- abs(r_pc[, displayed, drop = FALSE])
@@ -326,7 +266,7 @@ decision1_pca <- function(x, ids, show_pcs = NULL) {
 
 write_decision1 <- function(result) {
   pca <- result$pca
-  traits <- result$traits
+  traits <- result$pca_traits
   # One row for every trait-component combination, including undisplayed PCs.
   pcs <- pca$variance
   pca_traits <- data.frame(

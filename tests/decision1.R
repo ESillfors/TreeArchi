@@ -61,23 +61,17 @@ stopifnot(identical(p$scores$id, setup$ids[rows]),
           isTRUE(all.equal(abs(p$loadings), abs(fit$rotation))),
           all(apply(p$loadings[, active], 2, function(v) v[which.max(abs(v))] > 0)),
           isTRUE(all.equal(unname(scores), unname(scale(x) %*% p$loadings))),
-          identical(p$displayed, active), all(is.na(p$trait_correlations[, "PC4"])),
+          identical(p$displayed, active[seq_len(which(cumsum(prop) >= .8)[1])]), all(is.na(p$trait_correlations[, "PC4"])),
           isTRUE(all.equal(p$trait_correlations[, active], cor(x, scores[, active]))))
-strongest <- max.col(abs(p$trait_correlations[p$trait_order, active]), ties.method = "first")
+strongest <- max.col(abs(p$trait_correlations[p$trait_order, p$displayed, drop = FALSE]), ties.method = "first")
 stopifnot(setequal(p$trait_order, result$traits), !is.unsorted(strongest))
 
-# Area stays in the analysis, but both sets use its inputs in preference.
+# Height is the response. Span duplicates width. Area uses width.
 cand <- result$candidates
-stopifnot(identical(cand$groups[[1]], c("crown width", "span")),
-          identical(cand$retained, "height"),
-          identical(cand$sets[[1]], c("height", "crown width")),
-          identical(cand$sets[[2]], c("height", "span")),
-          identical(cand$checks$set, names(cand$sets)),
-          identical(cand$checks$dependencies, c("", "")),
-          identical(cand$checks$set_aside, c("area", "area")),
-          identical(result$plots$candidates$data$choice[4], "Set aside"),
-          identical(cand$evidence$n, as.numeric(colSums(is.finite(as.matrix(setup$data[setup$traits]))))),
-          identical(cand$evidence$scale, c("log", rep("original", 3))))
+stopifnot(identical(cand$retained, "crown width"),
+          identical(cand$table$status, c("Kept", "Removed", "Removed")),
+          identical(result$density_traits, "height"),
+          identical(TreeArchi:::pc_pairs(paste0("PC", 1:5), p)[[3]], c("PC4","PC5")))
 
 # Changing the subset restores rows and preserves both the setup and the previous run.
 pick <- c("crown width", "height")
@@ -102,21 +96,17 @@ legacy <- run_treearchi_decision1(setup)
 stopifnot(isTRUE(all.equal(legacy$correlations$spearman, cor(x, method = "spearman"))),
           identical(legacy$correlations$pearson, r$pearson), identical(legacy$pca, p),
           all(vapply(legacy$candidates$sets, function(s) "area" %in% s, logical(1))),
-          all(is.na(legacy$candidates$checks$dependencies)),
           "spearman" %in% names(legacy$plots), legacy$out_dir != result$out_dir)
 files <- c("Decision_1.pdf", "decision1.rds", "distributions.csv", "correlations.csv",
            "pca_traits.csv", "pca_scores.csv")
 for (run in list(result, again, legacy)) {
   snapshot <- readRDS(file.path(run$out_dir, "decision1.rds"))
-  sections <- vapply(TreeArchi:::decision1_pages(run), function(p) p$section, character(1))
-  stopifnot(identical(sections, c("trait_pc", "correlations", "compatibility",
-                                  "distributions", "candidates")))
   stopifnot(dirname(run$out_dir) == setup$out_base,
             setequal(list.files(run$out_dir), files),
             all(file.size(file.path(run$out_dir, files)) > 0),
             identical(snapshot, run[names(run) != "plots"]),
             all(c("distributions", "pearson_original", "correlations", "compatibility",
-                  "trait_pc", "scree", "scores", "loadings", "candidates") %in% names(run$plots)))
+                  "trait_pc", "scree", "scores", "loadings", "bars", "circles") %in% names(run$plots)))
 }
 ids <- read.csv(file.path(result$out_dir, "pca_scores.csv"), colClasses = "character")$id
 pc <- read.csv(file.path(result$out_dir, "pca_traits.csv"))

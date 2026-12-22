@@ -265,143 +265,53 @@ setup$derived_from <- list(
 
 </details>
 
-## Decision 1: Trait selection
+## Decision 1: Data overview and trait selection
 
-<div class="question">**Which traits should I include in my analysis?**</div>
-
-Start with a broad set of architectural traits.
-
-<div class="primary">
+Start with a broad set of traits and choose the response.
 
 ```{r decision1}
-d1 <- run_treearchi_trait_selection(setup)
+d1 <- run_treearchi_trait_selection(setup, response = "projected_area_m2")
 ```
 
-</div>
+### Response distribution
 
-### PCA {#pca}
-
-Identify traits representing shared and distinct dimensions of tree architecture.
-
-<div class="figure-panel">
-
-```{r pca-map, echo=FALSE, fig.height=6.9, fig.alt='Trait correlations with the first eight principal components. Each column gives the percentage of variance explained.'}
-d1$plots$trait_pc + ggplot2::labs(title = NULL, subtitle = NULL)
+```{r distributions, echo=FALSE, fig.height=4.5, fig.alt="Crown area on original and log scales."}
+d1$plots$distributions
 ```
 
-</div>
+### Correlations
 
-### Correlations {#correlations}
+An exclamation mark identifies absolute correlations of at least 0.9.
 
-Identify overlapping information and mathematical dependencies between traits.
-
-<div class="views" role="group" aria-label="Correlation matrices">
-
-```{=html}
-<input type="radio" name="correlations" id="correlations0" checked><label for="correlations0">Pearson correlations</label>
+```{r correlations, echo=FALSE, fig.height=9, fig.alt="Pearson correlations on the analysis scale."}
+d1$plots$correlations
 ```
 
-<div class="figure-panel">
+### PCA
 
-```{r pearson, echo=FALSE, fig.height=9, fig.alt='Pearson correlations after transformation. Asterisks mark declared calculations.'}
-d1$plots$correlations + ggplot2::labs(title = NULL, subtitle = NULL)
+Read the sorted bars and follow the arrows in each correlation circle.
+The displayed components together explain at least 80% of the variance.
+
+```{r pc-bars, echo=FALSE, fig.width=13, fig.height=8, fig.alt="Trait correlations with the leading components."}
+d1$plots$bars
 ```
 
-</div>
-
-```{=html}
-<input type="radio" name="correlations" id="correlations1"><label for="correlations1">Compatibility</label>
+```{r pc-circles, echo=FALSE, fig.width=15, fig.height=7.5, fig.alt="Correlation circles for successive pairs of components."}
+d1$plots$circles
 ```
 
-<div class="figure-panel">
+### Select traits
 
-```{r compatibility, echo=FALSE, fig.height=9, fig.alt='Compatibility classes on the analysis scale. Declared dependencies are marked independently of correlation strength.'}
-d1$plots$compatibility + ggplot2::labs(title = NULL)
+**Select traits.** Because the dataset is new and relationships among these traits are not known in advance, trait selection follows a general-to-specific approach [REF: general-to-specific]. Candidate terms are drawn from as broad a set of explanatory traits as possible, so that relationships that might otherwise go unnoticed can be detected. Two restrictions apply: (1) the model must not contain an exact linear combination of traits; (2) a trait calculated from other traits is not used together with them. For example, DBH/height is not a predictor if DBH or height is a predictor, and crown start height and crown depth are not both used together with tree height. There are no other restrictions; model selection decides which terms are supported.
+
+**Correlated traits.** Correlation between predictors does not bias the estimates; it increases their standard errors. Only exact linear dependence must be removed. Moderately or strongly correlated traits can therefore stay in the candidate set.
+
+**Question:** Are any candidate traits calculated from other candidate traits (ratios, sums, differences)? If yes, declare them with `derived_from = list(...)`; they are then never combined with their components.
+
+```{r starting}
+knitr::kable(d1$candidates$table)
+selected_traits <- d1$candidates$retained
 ```
-
-</div>
-
-</div>
-
-### Distributions {#distributions}
-
-Explore trait distributions and the effects of transformations.
-
-<div class="figure-panel">
-
-```{r distributions, echo=FALSE, fig.height=10.4, fig.alt='Original distributions in purple alongside natural log distributions in pink. Dashed lines mark medians.'}
-d1$plots$distributions + ggplot2::labs(title = NULL, subtitle = NULL)
-```
-
-</div>
-
-### Select representative traits {#candidate-sets}
-
-- Choose one biologically relevant representative from each group of redundant traits.
-- Retain all other relevant traits providing distinct information.
-- Avoid combinations of mathematically dependent traits.
-- Explore alternative trait sets by substituting representative traits.
-
-<div class="figure-panel">
-
-```{r candidates, echo=FALSE, fig.height=6.8, fig.alt='Three candidate sets. Choose between DBH and tree volume, and between projected crown area and crown diameter. All three sets retain nine individual traits and set aside three calculated traits.'}
-d1$plots$candidates
-```
-
-</div>
-
-The objective is to retain complementary architectural information for subsequent general-to-specific modelling.
-
-```{r alternative}
-selected_traits <- d1$candidates$sets[[2]]
-d1_alternative <- run_treearchi_trait_selection(setup, traits = selected_traits)
-c(initial = d1$n_complete, alternative = d1_alternative$n_complete)
-```
-
-<details id="supplementary">
-<summary>Supplementary figures</summary>
-
-<div class="views" role="group" aria-label="Supplementary figures">
-
-```{=html}
-<input type="radio" name="supplement" id="supplement0" checked><label for="supplement0">Scree plot</label>
-```
-
-<div class="figure-panel">
-
-```{r scree, echo=FALSE, fig.height=5, fig.alt='Percentage of variance explained by each principal component.'}
-d1$plots$scree
-```
-
-</div>
-
-```{=html}
-<input type="radio" name="supplement" id="supplement1"><label for="supplement1">Tree scores</label>
-```
-
-<div class="figure-panel">
-
-```{r scores, echo=FALSE, fig.height=5.5, fig.alt='Scores of individual trees on the first two principal components.'}
-d1$plots$scores
-```
-
-</div>
-
-```{=html}
-<input type="radio" name="supplement" id="supplement2"><label for="supplement2">Original correlations</label>
-```
-
-<div class="figure-panel">
-
-```{r original, echo=FALSE, fig.height=9, fig.alt='Pearson correlations between traits in their original units.'}
-d1$plots$pearson_original
-```
-
-</div>
-
-</div>
-
-</details>
 
 ## Decision 2: Which dimensions of size are accounted for?
 
