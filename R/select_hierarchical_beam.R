@@ -1,4 +1,4 @@
-# Strong-hierarchy beam search for LMM fixed effects (BIC, ML).
+# Backward BIC and optional strong-hierarchy beam search for LMM fixed effects (BIC, ML).
 #
 # Moved from the standalone AmazonFACE analysis script
 # ("GENERAL FAST LMM PIPE (BIC-only), STRONG HIERARCHY + BEAM BIC").
@@ -33,11 +33,10 @@ can_drop_hierarchical <- function(term, all_terms, forced) {
   !(term %in% forced) && hierarchy_ok(setdiff(all_terms, term), forced)
 }
 
-#' Strong-hierarchy beam search on BIC
+#' Backward BIC and optional strong-hierarchy beam search on BIC
 #'
-#' Starts from the full model and explores single-term deletions that keep
-#' strong hierarchy (parents of retained interactions and squared terms stay
-#' in the model; forced terms are never dropped). At each depth only deletions
+#' Starts from the full model and explores single-term deletions. The default
+#' follows the best improving deletion, protecting only the forced terms. At each depth only deletions
 #' that strictly improve BIC are kept; the `beam_width` best models within
 #' `bic_window` BIC units of the best one are carried forward. The search is
 #' bounded and not exhaustive. Both the search and the final fit use ML.
@@ -53,15 +52,20 @@ can_drop_hierarchical <- function(term, all_terms, forced) {
 #' @param out_dir Folder for audit files; `NULL` writes nothing.
 #' @param inference Refit the selected model with lmerTest (if installed).
 #' @param verbose Print progress.
+#' @param hierarchy Protect just the forced variables or also all lower-order terms.
 #' @param tol Numerical tolerance for BIC comparisons.
 #' @return A list with `model`, `terms`, `history`, `BIC`, `unique_fits`,
 #'   `failed_fits`, `singular`, `beam_width` and `bic_window`.
 #' @keywords internal
 #' @noRd
 select_hierarchical_beam <- function(dat, resp, forced, candidates, rand_terms,
-                                     beam_width = 10L, bic_window = 2,
+                                     beam_width = 1L, bic_window = 2,
                                      out_dir = NULL, inference = TRUE,
-                                     verbose = FALSE, tol = 1e-9) {
+                                     verbose = FALSE, tol = 1e-9,
+                                     hierarchy = c("none", "strong")) {
+  hierarchy <- match.arg(hierarchy)
+  search <- if (beam_width == 1L) "backward BIC (beam width 1)" else
+    sprintf("beam BIC (beam width %s, window %s)", beam_width, bic_window)
   stopifnot(length(beam_width) == 1L, is.finite(beam_width),
             beam_width >= 1, beam_width == as.integer(beam_width),
             length(bic_window) == 1L, is.finite(bic_window), bic_window >= 0)
@@ -70,7 +74,7 @@ select_hierarchical_beam <- function(dat, resp, forced, candidates, rand_terms,
 
   full_form <- make_formula(resp, unique(c(forced, candidates)), rand_terms)
   full_terms <- attr(stats::terms(fixed_formula(full_form)), "term.labels")
-  if (!hierarchy_ok(full_terms, forced)) {
+  if (hierarchy == "strong" && !hierarchy_ok(full_terms, forced)) {
     stop("The full starting model does not satisfy strong hierarchy.")
   }
 
@@ -151,8 +155,11 @@ select_hierarchical_beam <- function(dat, resp, forced, candidates, rand_terms,
     depth <- depth + 1L
     children <- list()
     for (node in beam) {
-      allowed <- node$terms[vapply(node$terms, can_drop_hierarchical, logical(1),
-                                   all_terms = node$terms, forced = forced)]
+      allowed <- setdiff(node$terms, forced)
+      if (hierarchy == "strong") {
+        allowed <- allowed[vapply(allowed, can_drop_hierarchical, logical(1),
+                                  all_terms = node$terms, forced = forced)]
+      }
       for (term in allowed) {
         z <- canonical(setdiff(node$terms, term))
         value <- evaluate(z)$BIC
@@ -167,7 +174,7 @@ select_hierarchical_beam <- function(dat, resp, forced, candidates, rand_terms,
     }
     if (length(children) == 0L) break
     scores <- vapply(children, function(z) z$BIC, numeric(1))
-    ord <- order(scores, names(children))
+    ord <- if (beam_width == 1L) order(scores) else order(scores, names(children))
     children <- children[ord]
     scores <- scores[ord]
     keep <- utils::head(which(scores <= scores[1L] + bic_window + tol), beam_width)
@@ -213,7 +220,9 @@ select_hierarchical_beam <- function(dat, resp, forced, candidates, rand_terms,
   final_model <- fit_lmer(make_formula(resp, best$terms, rand_terms), dat,
                           inference = inference, na_action = stats::na.fail)
   final_terms <- attr(stats::terms(fixed_formula(stats::formula(final_model))), "term.labels")
-  stopifnot(setequal(final_terms, best$terms), hierarchy_ok(final_terms, forced),
+  # R may reverse an interaction after a parent is removed.
+  stopifnot(setequal(term_keys(final_terms), term_keys(best$terms)), all(forced %in% final_terms),
+            hierarchy == "none" || hierarchy_ok(final_terms, forced),
             stats::nobs(final_model) == nrow(dat),
             isTRUE(all.equal(stats::BIC(final_model), best$BIC, tolerance = 1e-6)))
   if (lme4::isSingular(final_model)) {
@@ -234,7 +243,8 @@ select_hierarchical_beam <- function(dat, resp, forced, candidates, rand_terms,
       paste("N:", stats::nobs(final_model)),
       paste("BIC:", stats::BIC(final_model)),
       paste("Forced:", paste(forced, collapse = ", ")),
-      paste("Strong hierarchy:", hierarchy_ok(final_terms, forced)),
+      paste("Search:", search),
+      paste("Hierarchy:", hierarchy),
       paste("Beam width:", beam_width),
       paste("BIC window:", bic_window),
       paste("Singular:", lme4::isSingular(final_model)),
@@ -247,5 +257,6 @@ select_hierarchical_beam <- function(dat, resp, forced, candidates, rand_terms,
   list(model = final_model, terms = final_terms, history = history,
        BIC = stats::BIC(final_model), unique_fits = length(status),
        failed_fits = n_failed, singular = lme4::isSingular(final_model),
-       beam_width = beam_width, bic_window = bic_window)
+       beam_width = beam_width, bic_window = bic_window,
+       hierarchy = hierarchy, search = search)
 }

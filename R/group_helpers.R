@@ -10,13 +10,10 @@ group_spec <- function(selected_terms, group_slopes, group_extra_terms) {
   }
   terms <- unique(gsub("[[:space:]]", "", selected_terms))
   main <- terms[terms == make.names(terms)]
-  keys <- function(x) {
-    vapply(strsplit(x, ":", fixed = TRUE), function(pair) paste(sort(pair), collapse = ":"),
-           character(1), USE.NAMES = FALSE)
-  }
-  if (!length(main) || !hierarchy_ok(terms) ||
-      !all(keys(terms) %in% keys(build_int_quad_terms(main)))) {
-    stop("selected_terms must contain main effects and both parents of each interaction or square.")
+  predictors <- model_predictors(terms)
+  if (!length(predictors) || any(predictors != make.names(predictors)) ||
+      !all(term_keys(terms) %in% term_keys(build_int_quad_terms(predictors)))) {
+    stop("selected_terms must contain only main effects, squares and two-way interactions.")
   }
   if (is.null(group_slopes)) group_slopes <- main
   if (!is.character(group_slopes) || !all(group_slopes %in% main)) {
@@ -26,14 +23,14 @@ group_spec <- function(selected_terms, group_slopes, group_extra_terms) {
     stop("Supply group_extra_terms as a character vector.")
   }
   extra <- unique(gsub("[[:space:]]", "", group_extra_terms))
-  pos <- match(keys(extra), keys(terms))
+  pos <- match(term_keys(extra), term_keys(terms))
   if (anyNA(pos) || any(extra %in% main)) {
     stop("Each group_extra_terms entry must be a square or interaction in selected_terms.")
   }
   if (!hierarchy_ok(c(group_slopes, extra))) {
     stop("group_slopes must include the predictor of each group square and both predictors of each group interaction.")
   }
-  list(terms = terms, main = main, slopes = unique(group_slopes), extra = terms[pos])
+  list(terms = terms, predictors = predictors, slopes = unique(group_slopes), extra = terms[pos])
 }
 
 group_term_tests <- function(model, dat, group_var, response_var, rand_terms) {

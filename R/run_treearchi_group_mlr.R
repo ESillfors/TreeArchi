@@ -35,7 +35,7 @@ run_treearchi_group_mlr <- function(data_path, out_base, response_var, group_var
   if (!is.logical(lmh_within_group) || length(lmh_within_group) != 1L || is.na(lmh_within_group)) {
     stop("lmh_within_group must be TRUE or FALSE.")
   }
-  predictors <- union(predictor_vars, spec$main)
+  predictors <- union(predictor_vars, spec$predictors)
   paths <- set_analysis_paths(data_path, out_base)
   raw <- read_messy_csv(data_path)
   required <- unique(c(id_col, random_effect_var, group_var, response_var, predictors))

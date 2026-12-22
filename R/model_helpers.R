@@ -60,3 +60,8 @@ fixed_formula <- function(formula) {
     lme4::nobars(formula)
   }
 }
+
+term_keys <- function(x) {
+    vapply(strsplit(x, ":", fixed = TRUE), function(pair) paste(sort(pair), collapse = ":"),
+           character(1), USE.NAMES = FALSE)
+  }

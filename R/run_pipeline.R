@@ -9,7 +9,8 @@
 #' @param beam_width Maximum number of improving models kept at each depth.
 #' @param bic_window Maximum BIC distance from the best model at a depth
 #'   for retention in the beam. The forced variable always stays. Selection
-#'   preserves the main effects of all squares and interactions.
+#'   follows a single path by default.
+#' @param hierarchy Use independent deletion or enforce strong hierarchy.
 #' @return A list with output paths, analysed data, fitted models, effects,
 #'   diagnostics and plots.
 #' @export
@@ -25,8 +26,9 @@ run_treearchi_mlr <- function(data_path,
                               make_diagnostics = TRUE,
                               make_local_effect_lineplots = TRUE,
                               label_n = 5,
-                              beam_width = 10L,
-                              bic_window = 2) {
+                              beam_width = 1L,
+                              bic_window = 2,
+                              hierarchy = c("none", "strong")) {
 
   paths <- set_analysis_paths(data_path, out_base)
 
@@ -79,7 +81,7 @@ run_treearchi_mlr <- function(data_path,
     forced_var = forced_var,
     x_vars = predictor_vars,
     rand_terms = rand_terms,
-    beam_width = beam_width, bic_window = bic_window, out_dir = dir_model
+    beam_width = beam_width, bic_window = bic_window, out_dir = dir_model, hierarchy = match.arg(hierarchy)
   )
 
   safe_write_csv(attr(dat_model, "transforms"), file.path(dir_model, "SHIFT_LOGSELECTIVE.csv"))
@@ -124,10 +126,8 @@ run_treearchi_mlr <- function(data_path,
     selected_terms = paste(model_res$selected$terms, collapse = " + "),
     beam_width = beam_width,
     bic_window = bic_window,
-    model_type = sprintf(
-      "LMM with all 2-way interactions and quadratic terms; strong-hierarchy beam BIC (width %s, window %s)",
-      beam_width, bic_window
-    ),
+    search = model_res$selected$search, hierarchy = model_res$selected$hierarchy,
+    model_type = "LMM with all 2-way interactions and quadratic terms",
     transform_note = "Selective log transform for metric variables; centered after transform"
   )
 

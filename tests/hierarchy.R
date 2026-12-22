@@ -28,7 +28,7 @@ d$y <- 0.6 * d$x + 0.4 * d$z - 0.3 * d$x^2 + 0.35 * d$x * d$z +
 terms_full <- c("x", "z", "u", "x:z", "x:u", "z:u", "I(x^2)", "I(z^2)", "I(u^2)")
 sel <- select_beam(d, "y", forced = "x", candidates = setdiff(terms_full, "x"),
                    rand_terms = "(1|g)", beam_width = 10L, bic_window = 2,
-                   inference = FALSE)
+                   inference = FALSE, hierarchy = "strong")
 stopifnot(hierarchy_ok(sel$terms, "x"),
           all(c("x", "z", "x:z", "I(x^2)") %in% sel$terms),
           isTRUE(all.equal(sel$BIC, stats::BIC(sel$model))),
@@ -39,7 +39,7 @@ stopifnot(hierarchy_ok(sel$terms, "x"),
 # A wider beam is not guaranteed to reach a lower BIC, so that is not tested.
 sel1 <- select_beam(d, "y", forced = "x", candidates = setdiff(terms_full, "x"),
                     rand_terms = "(1|g)", beam_width = 1L, bic_window = 0,
-                    inference = FALSE)
+                    inference = FALSE, hierarchy = "strong")
 stopifnot(hierarchy_ok(sel1$terms, "x"),
           isTRUE(all.equal(sel1$BIC, stats::BIC(sel1$model))))
 
@@ -99,7 +99,7 @@ for (v in c("tree_height_m", "sba_degrees")) {
 # Fixed model order matters to beam tie-breaking, including the forced variable.
 audit <- tempfile()
 variant <- TreeArchi:::run_interaction_quadratic_bic(
-  d, "y", "z", "x", "(1|g)", beam_width = 1L, bic_window = 0, out_dir = audit
+  d, "y", "z", "x", "(1|g)", beam_width = 1L, bic_window = 0, out_dir = audit, hierarchy = "strong"
 )
 stopifnot(all(file.exists(file.path(audit, c("MODEL_FIT_AUDIT.csv", "BEAM_HISTORY.csv",
                                             "NEAR_BEST_MODELS.csv", "SELECTION_CHECK.txt")))),
@@ -200,3 +200,22 @@ stopifnot(all(sens$status$fit_ok), all(collected$target_group == "group_B"),
                 "n_cell", "extrapolation") %in% names(collected)),
           all(collected$lower <= collected$local_beta),
           all(collected$local_beta <= collected$upper))
+
+# With no hierarchy the interaction remains even when x is removed.
+probe <- d
+probe$y <- 2 * d$x * d$z + 0.4 * d$z + as.numeric(d$g) / 10 + sin(seq_len(n)) / 8
+back <- select_beam(probe, "y", "z", c("x", "u", "x:z", "I(x^2)"), "(1|g)", inference = FALSE)
+stopifnot(back$hierarchy == "none", back$beam_width == 1L,
+          "z:x" %in% back$terms, !"x" %in% back$terms,
+          "x" %in% TreeArchi:::compute_local_effects_table(back$model, probe)$focal_var)
+# Compare each accepted step with all its one-term deletions.
+active <- c("z", "x", "u", "I(x^2)", "z:x")
+for (step in 2:nrow(back$history)) {
+  trial <- vapply(setdiff(active, "z"), function(drop) {
+    form <- TreeArchi:::make_formula("y", setdiff(active, drop), "(1|g)")
+    stats::BIC(TreeArchi:::fit_lmer(form, probe))
+  }, numeric(1))
+  stopifnot(back$history$dropped[step] == names(which.min(trial)),
+            abs(back$history$crit_value[step] - min(trial)) < 1e-6)
+  active <- setdiff(active, back$history$dropped[step])
+}

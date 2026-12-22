@@ -61,10 +61,15 @@ make_3class_means <- function(x) {
   list(class = out_class, means = means)
 }
 
+# Squares and interactions can survive deletion of their main effects.
+model_predictors <- function(terms) {
+  unique(sub("^I[(](.+)\\^2[)]$", "\\1", unlist(strsplit(terms, ":", fixed = TRUE), use.names = FALSE)))
+}
+
 # Main and group tables use the same reference levels and term order.
 effect_grid <- function(dat, terms, in_group = rep(TRUE, nrow(dat)),
                         within_group = FALSE, include_singles = FALSE) {
-  vars <- intersect(terms, names(dat))
+  vars <- model_predictors(terms)
   pairs <- strsplit(terms[grepl(":", terms, fixed = TRUE)], ":", fixed = TRUE)
   rows <- if (within_group) in_group else rep(TRUE, nrow(dat))
   refs <- lapply(dat[rows, vars, drop = FALSE], make_3class_means)
@@ -123,6 +128,7 @@ compute_local_effects_table <- function(model, dat) {
   grid <- evaluate_effects(model, effect_grid(dat, terms))
   b <- lme4::fixef(model)
   grid$beta_main <- unname(b[grid$focal_var])
+  grid$beta_main[is.na(grid$beta_main)] <- 0
   grid$beta_quad <- unname(b[mk_sq(grid$focal_var)])
   grid$beta_quad[is.na(grid$beta_quad)] <- 0
   pair <- paste(grid$focal_var, grid$partner_var, sep = ":")
@@ -130,7 +136,7 @@ compute_local_effects_table <- function(model, dat) {
   grid$beta_int <- unname(b[ifelse(pair %in% names(b), pair, reverse)])
   # For this quadratic model the derivative is affine in the predictors.
   # Its value at their means equals the mean over the fitted observations.
-  vars <- intersect(terms, names(dat))
+  vars <- model_predictors(terms)
   means <- lapply(dat[vars], mean)
   overall <- vapply(vars, function(v) local_effect_ci(model, v, means)$estimate, numeric(1))
   grid$overall_local_beta <- unname(overall[grid$focal_var])

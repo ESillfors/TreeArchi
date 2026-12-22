@@ -86,7 +86,7 @@ run_treearchi_sensitivity <- function(
     response_var,
     group_var,
     predictor_vars,
-    spec$main,
+    spec$predictors,
     trim_vars,
     random_effect_var,
     id_col
