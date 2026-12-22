@@ -296,29 +296,29 @@ Use the collected effects directly. The gradient does not rank scenarios.
 
 ## Reproduce the AmazonFACE revision
 
-Install the development version with the worked vignette. From the
-repository root, set `data_path`, `out_base` and the numeric tree identifier
-column at the top of `analysis/amazonface_revision.R`. Use the corrected
-270-tree file and write results outside the checkout. Run
+Install the development version with the vignette. From the repository
+root, supply the corrected 270-tree CSV and an output path outside the
+checkout. The numeric identifiers are in `id`, tree labels in `tls_id` and
+plot membership in `plot`.
 
 ```r
+Sys.setenv(TREEARCHI_DATA = "path/to/corrected_data.csv",
+           TREEARCHI_OUT = "path/to/revision_results")
 source("analysis/amazonface_revision.R")
 ```
 
-The runner records the input MD5 and R session details. It checks the
-corrected heights and plot column, assigns the singleton genus in the
-analysis copy and leaves the input intact. Separate folders contain the
-main fit, the fit without crown-size candidates and the plot comparison.
-`COMPARE_WITH_WITHOUT_CROWN_SIZE.csv` aligns the two local-effect tables
-by focal trait, partner and levels.
+The script verifies the two corrected heights and the identity of the
+singleton genus, then records the MD5, R session and model input. It fits
+the main model, the same analysis without crown size and a plot comparison.
+`RUN_SUMMARY.csv` records N, BIC and terms. The two sets of local effects
+are aligned in `COMPARE_WITH_WITHOUT_CROWN_SIZE.csv`.
 
-For verification, compare the selected terms in the main run's
-`01_model/selected_terms.csv` with the standalone **set1 C_INTQ** terms.
-Sort the parts of each interaction before comparing the sets so that
-`a:b` and `b:a` count as the same term. Compare `bic` in
-`01_model/model_info.csv` with the standalone BIC. The absolute difference
-must be at most `1e-6`. The corrected data and standalone results are
-external to this repository.
+To compare with the historical model, set `TREEARCHI_MASTER_CSV` to a
+one-row CSV containing `n`, `bic` and `selected_terms` separated by
+` + `. Use the same input, complete cases, transformations and genus
+assignment. The historical interaction-plus-quadratic variant needs
+`tree_vol_m3` last in its predictor vector as well as forced. The script
+compares interaction names in either order and checks BIC to 1e-6.
 
 **TODO 5a.** Keep `run_height_dbh` disabled for manuscript runs until
 `reference/height_dbh_groups.R` is available. The current helper uses a
