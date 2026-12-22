@@ -333,6 +333,12 @@ volume. Tree volume stays in every model here.
 crown size only if selection retains it. Other effects are then conditional
 on crown size. To leave crown size out, omit all crown-size candidates.
 
+Record the size choices before fitting.
+
+```{r decision2}
+run_treearchi_decision2(setup, "tree_vol_m3", c("tree_height_m", "alpha_volume_m3"))
+```
+
 ### Fit and select
 
 Use the same synthetic CSV and output folder as in Decision 1. This small
