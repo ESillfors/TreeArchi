@@ -12,6 +12,7 @@
 #' @param out_file Optional figure path. Use HTML for a rotatable plot.
 #' @return A ggplot or patchwork for static views, or a plotly widget for 3D.
 #' @examples
+#' \donttest{
 #' path <- tempfile(fileext = ".csv")
 #' writeLines(c("a,b,c", "1,3,7", "4,2,6", "5,2,3", "7,8,2"), path)
 #' setup <- setup_treearchi_data(path, tempdir(), c("a", "b", "c"))
@@ -21,6 +22,7 @@
 #' if (requireNamespace("plotly", quietly = TRUE) &&
 #'     requireNamespace("htmlwidgets", quietly = TRUE)) {
 #'   view <- plot_treearchi_pca3d(d1, c("a", "b", "c"))
+#' }
 #' }
 #' @export
 plot_treearchi_distributions <- function(result, traits = NULL, out_file = NULL) {
@@ -90,6 +92,7 @@ check_widgets <- function() {
 save_widget <- function(p, out_file) {
   if (!is.null(out_file)) {
     dir.create(dirname(out_file), recursive = TRUE, showWarnings = FALSE)
+    out_file <- file.path(normalizePath(dirname(out_file)), basename(out_file))
     single <- requireNamespace("rmarkdown", quietly = TRUE) && rmarkdown::pandoc_available()
     htmlwidgets::saveWidget(p, out_file, selfcontained = single)
   }

@@ -3,3 +3,5 @@
 ^LICENSE\.md$
 ^analysis$
 ^reference$
+^\.github$
+^cran-comments\.md$

@@ -115,91 +115,94 @@ stopifnot(bad(spec(fixed, "u", character())), bad(spec(fixed, "x", "x:z")),
           bad(spec(c("x", "z"), c("x", "z"), "x:z")),
           identical(spec(fixed, NULL, "z:x")$extra, "x:z"))
 
-# Pooled contrasts are invariant to the per-group reference setting.
-d$id <- seq_len(nrow(d))
-path <- tempfile(fileext = ".csv")
-write.csv(d, path, row.names = FALSE)
-term_file <- tempfile(fileext = ".csv")
-write.csv(data.frame(selected_terms = fixed), term_file, row.names = FALSE)
-compare <- function(within_group) {
-  run_treearchi_group_mlr(
-    path, tempfile(), "y", "grp", selected_terms = term_file,
-    random_effect_var = "g", id_col = "id", group_slopes = c("x", "z"),
-    group_extra_terms = c("I(x^2)", "z:x"), lmh_within_group = within_group,
-    run_diagnostics = FALSE, make_coef_plot = FALSE, make_group_lineplots = FALSE
+# Full integration checks run locally and on the CI matrix.
+if (identical(Sys.getenv("NOT_CRAN"), "true")) {
+  # Pooled contrasts are invariant to the per-group reference setting.
+  d$id <- seq_len(nrow(d))
+  path <- tempfile(fileext = ".csv")
+  write.csv(d, path, row.names = FALSE)
+  term_file <- tempfile(fileext = ".csv")
+  write.csv(data.frame(selected_terms = fixed), term_file, row.names = FALSE)
+  compare <- function(within_group) {
+    run_treearchi_group_mlr(
+      path, tempfile(), "y", "grp", selected_terms = term_file,
+      random_effect_var = "g", id_col = "id", group_slopes = c("x", "z"),
+      group_extra_terms = c("I(x^2)", "z:x"), lmh_within_group = within_group,
+      run_diagnostics = FALSE, make_coef_plot = FALSE, make_group_lineplots = FALSE
+    )
+  }
+  pooled <- compare(FALSE)
+  separate <- compare(TRUE)
+  delta <- pooled$group_differences
+  stopifnot(isTRUE(all.equal(delta, separate$group_differences)),
+            !identical(pooled$local_effects$focal_mean, separate$local_effects$focal_mean),
+            isTRUE(all.equal(delta$difference, delta$group_effect - delta$mean_effect)),
+            max(abs(rowSums(matrix(delta$difference, ncol = 3)))) < 1e-10,
+            identical(delta$extrapolation, delta$n_cell < 3L),
+            nrow(pooled$group_tests) == 5L, all(is.finite(pooled$group_tests$p.value)),
+            all(file.exists(file.path(pooled$out_root, c("01_model/GROUP_TERM_TESTS.csv",
+                            "03_group_local_effects/GROUP_DIFFERENCES.csv")))))
+  cell <- subset(delta, focal_var == "x" & partner_var == "z" &
+                   focal_class == "low" & partner_class == "medium")
+  stopifnot(identical(cell$n_cell, as.integer(table(d$grp[dplyr::ntile(d$x, 3) == 1 &
+                                                           dplyr::ntile(d$z, 3) == 2]))))
+  # Compare a fitted slope and contrast to numerical derivatives and vcov.
+  x0 <- cell$focal_mean[1]
+  z0 <- cell$partner_mean[1]
+  pred <- function(x) {
+    new <- data.frame(x = x, z = z0, grp = levels(d$grp), g = d$g[1])
+    predict(pooled$model, newdata = new, re.form = NA)
+  }
+  slopes <- (pred(x0 + h) - pred(x0 - h)) / (2 * h)
+  stopifnot(isTRUE(all.equal(cell$group_effect, as.numeric(slopes), tolerance = 1e-6)))
+  w <- TreeArchi:::local_effect_weights
+  w0 <- w(pooled$model, "x", list(x = x0, z = z0))
+  w1 <- w(pooled$model, "x", list(x = x0, z = z0, grpB = 1))
+  w2 <- w(pooled$model, "x", list(x = x0, z = z0, grpC = 1))
+  contrast <- w1 - (w0 + w1 + w2) / 3
+  se <- sqrt(drop(t(contrast) %*% as.matrix(vcov(pooled$model)) %*% contrast))
+  stopifnot(isTRUE(all.equal(se, cell$se[2])))
+
+  # A plain lme4 fit exercises group-term likelihood ratios without lmerTest.
+  lr <- TreeArchi:::group_term_tests(mg, d, "grp", "y", "(1|g)")
+  stopifnot(nrow(lr) == 4L, all(lr$df == 2L), all(is.finite(lr$p.value)),
+            all(lr$method == "Likelihood ratio"))
+
+  # Synthetic fan profiles and explicit export of all observed scenarios.
+  fan <- subset(pooled$local_effects, effect_type == "interaction")
+  fan$target_group <- "B"
+  fan$trim_var <- "x"
+  fan$trim_tail <- "upper"
+  fan$trim_prop <- 0
+  fan <- rbind(fan, transform(fan, trim_prop = 0.1, local_beta = local_beta - 0.1))
+  p <- plot_treearchi_sensitivity_gradient(fan, "B", c("A", "C"), "x", "upper",
+                                            focal_var = "x", partner_var = "z")
+  stopifnot(inherits(p, "ggplot"), bad(plot_treearchi_sensitivity_gradient(fan, reference_groups = "A")))
+  out <- tempfile()
+  idx <- plot_treearchi_sensitivity_gradient(fan, reference_groups = "A", out_dir = out,
+                                              width = 12, height = 5)
+  stopifnot(nrow(idx) == 2L, all(file.exists(idx$file)),
+            file.exists(file.path(out, "GRADIENT_FIGURE_INDEX.csv")))
+
+  # Trimming reuses the specification. Metadata must survive underscores in
+  # group names and fractional percentages without parsing directory names.
+  d$grp <- paste0("group_", d$grp)
+  write.csv(d, path, row.names = FALSE)
+  sens <- run_treearchi_sensitivity(
+    path, tempfile(), "y", "grp", c("x", "z"), "u",
+    selected_terms = fixed, group_slopes = "x", group_extra_terms = "I(x^2)",
+    lmh_within_group = FALSE, target_groups = "group_B", trim_tails = "upper",
+    trim_props = c(0, .125), random_effect_var = "g", id_col = "id",
+    run_diagnostics = FALSE, create_summary_outputs = FALSE
   )
+  collected <- collect_treearchi_sensitivity_effects(sens$output_root)
+  stopifnot(all(sens$status$fit_ok), all(collected$target_group == "group_B"),
+            setequal(collected$trim_prop, c(0, .125)),
+            all(c("se", "lower", "upper", "focal_original", "partner_original",
+                  "n_cell", "extrapolation") %in% names(collected)),
+            all(collected$lower <= collected$local_beta),
+            all(collected$local_beta <= collected$upper))
 }
-pooled <- compare(FALSE)
-separate <- compare(TRUE)
-delta <- pooled$group_differences
-stopifnot(isTRUE(all.equal(delta, separate$group_differences)),
-          !identical(pooled$local_effects$focal_mean, separate$local_effects$focal_mean),
-          isTRUE(all.equal(delta$difference, delta$group_effect - delta$mean_effect)),
-          max(abs(rowSums(matrix(delta$difference, ncol = 3)))) < 1e-10,
-          identical(delta$extrapolation, delta$n_cell < 3L),
-          nrow(pooled$group_tests) == 5L, all(is.finite(pooled$group_tests$p.value)),
-          all(file.exists(file.path(pooled$out_root, c("01_model/GROUP_TERM_TESTS.csv",
-                          "03_group_local_effects/GROUP_DIFFERENCES.csv")))))
-cell <- subset(delta, focal_var == "x" & partner_var == "z" &
-                 focal_class == "low" & partner_class == "medium")
-stopifnot(identical(cell$n_cell, as.integer(table(d$grp[dplyr::ntile(d$x, 3) == 1 &
-                                                         dplyr::ntile(d$z, 3) == 2]))))
-# Compare a fitted slope and contrast to numerical derivatives and vcov.
-x0 <- cell$focal_mean[1]
-z0 <- cell$partner_mean[1]
-pred <- function(x) {
-  new <- data.frame(x = x, z = z0, grp = levels(d$grp), g = d$g[1])
-  predict(pooled$model, newdata = new, re.form = NA)
-}
-slopes <- (pred(x0 + h) - pred(x0 - h)) / (2 * h)
-stopifnot(isTRUE(all.equal(cell$group_effect, as.numeric(slopes), tolerance = 1e-6)))
-w <- TreeArchi:::local_effect_weights
-w0 <- w(pooled$model, "x", list(x = x0, z = z0))
-w1 <- w(pooled$model, "x", list(x = x0, z = z0, grpB = 1))
-w2 <- w(pooled$model, "x", list(x = x0, z = z0, grpC = 1))
-contrast <- w1 - (w0 + w1 + w2) / 3
-se <- sqrt(drop(t(contrast) %*% as.matrix(vcov(pooled$model)) %*% contrast))
-stopifnot(isTRUE(all.equal(se, cell$se[2])))
-
-# A plain lme4 fit exercises group-term likelihood ratios without lmerTest.
-lr <- TreeArchi:::group_term_tests(mg, d, "grp", "y", "(1|g)")
-stopifnot(nrow(lr) == 4L, all(lr$df == 2L), all(is.finite(lr$p.value)),
-          all(lr$method == "Likelihood ratio"))
-
-# Synthetic fan profiles and explicit export of all observed scenarios.
-fan <- subset(pooled$local_effects, effect_type == "interaction")
-fan$target_group <- "B"
-fan$trim_var <- "x"
-fan$trim_tail <- "upper"
-fan$trim_prop <- 0
-fan <- rbind(fan, transform(fan, trim_prop = 0.1, local_beta = local_beta - 0.1))
-p <- plot_treearchi_sensitivity_gradient(fan, "B", c("A", "C"), "x", "upper",
-                                          focal_var = "x", partner_var = "z")
-stopifnot(inherits(p, "ggplot"), bad(plot_treearchi_sensitivity_gradient(fan, reference_groups = "A")))
-out <- tempfile()
-idx <- plot_treearchi_sensitivity_gradient(fan, reference_groups = "A", out_dir = out,
-                                            width = 12, height = 5)
-stopifnot(nrow(idx) == 2L, all(file.exists(idx$file)),
-          file.exists(file.path(out, "GRADIENT_FIGURE_INDEX.csv")))
-
-# Trimming reuses the specification. Metadata must survive underscores in
-# group names and fractional percentages without parsing directory names.
-d$grp <- paste0("group_", d$grp)
-write.csv(d, path, row.names = FALSE)
-sens <- run_treearchi_sensitivity(
-  path, tempfile(), "y", "grp", c("x", "z"), "u",
-  selected_terms = fixed, group_slopes = "x", group_extra_terms = "I(x^2)",
-  lmh_within_group = FALSE, target_groups = "group_B", trim_tails = "upper",
-  trim_props = c(0, .125), random_effect_var = "g", id_col = "id",
-  run_diagnostics = FALSE, create_summary_outputs = FALSE
-)
-collected <- collect_treearchi_sensitivity_effects(sens$output_root)
-stopifnot(all(sens$status$fit_ok), all(collected$target_group == "group_B"),
-          setequal(collected$trim_prop, c(0, .125)),
-          all(c("se", "lower", "upper", "focal_original", "partner_original",
-                "n_cell", "extrapolation") %in% names(collected)),
-          all(collected$lower <= collected$local_beta),
-          all(collected$local_beta <= collected$upper))
 
 # With no hierarchy the interaction remains even when x is removed.
 probe <- d

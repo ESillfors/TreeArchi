@@ -13,12 +13,12 @@ run_treearchi_mlr(
   random_effect_var = "genus",
   id_col = "tls_id",
   analysis_tag = "TREEARCHI_MLR",
-  make_coef_plot = TRUE,
-  make_diagnostics = TRUE,
-  make_local_effect_lineplots = TRUE,
+  audit = FALSE,
+  fig_format = c("png", "pdf"),
   label_n = 5,
-  beam_width = 10L,
-  bic_window = 2
+  beam_width = 1L,
+  bic_window = 2,
+  hierarchy = c("none", "strong")
 )
 }
 \arguments{
@@ -38,11 +38,9 @@ run_treearchi_mlr(
 
 \item{analysis_tag}{Analysis tag.}
 
-\item{make_coef_plot}{Whether to plot coefficients.}
+\item{audit}{Add the fitted model, search records and diagnostic values to audit/.}
 
-\item{make_diagnostics}{Whether to produce diagnostic plots.}
-
-\item{make_local_effect_lineplots}{Whether to draw local effect lines.}
+\item{fig_format}{Save both figures as PNG (default) or PDF.}
 
 \item{label_n}{Number of observations to label in diagnostics.}
 
@@ -50,7 +48,9 @@ run_treearchi_mlr(
 
 \item{bic_window}{Maximum BIC distance from the best model at a depth
 for retention in the beam. The forced variable always stays. Selection
-preserves the main effects of all squares and interactions.}
+follows a single path by default.}
+
+\item{hierarchy}{Use independent deletion or enforce strong hierarchy.}
 }
 \value{
 A list with output paths, analysed data, fitted models, effects,

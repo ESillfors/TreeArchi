@@ -36,7 +36,7 @@ pca_bars <- function(pca, pcs) {
       ggplot2::theme(panel.grid.major.y = ggplot2::element_blank(),
                      plot.title = ggplot2::element_text(size = 11, face = "bold"))
   })
-  patchwork::wrap_plots(panels, ncol = min(length(pcs), 3L))
+  patchwork::wrap_plots(panels, ncol = if (length(pcs) == 4L) 2L else min(length(pcs), 3L))
 }
 
 pca_circles <- function(pca, pcs) {

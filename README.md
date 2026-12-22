@@ -6,7 +6,7 @@
 
 TreeArchi is an R package for analysing tree architectural trait relationships using size-controlled linear mixed-effects models.
 
-The package provides a reproducible workflow for model fitting, strong-hierarchy beam search on BIC, nonlinear and interaction modelling, local marginal effect estimation, diagnostic evaluation, and publication-ready visualisations.
+The package provides a reproducible workflow for model fitting, backward BIC selection, nonlinear and interaction modelling, local marginal effect estimation, diagnostic evaluation, and publication-ready visualisations.
 
 TreeArchi was developed for terrestrial laser scanning (TLS)-derived tree architectural traits, but the workflow can be applied to other datasets containing continuous structural variables.
 
@@ -16,11 +16,11 @@ TreeArchi was developed for terrestrial laser scanning (TLS)-derived tree archit
 
 - Joint exploration of trait distributions, correlations and PCA
 - Size-controlled linear mixed-effects models
-- Strong-hierarchy beam search on BIC
+- Independent backward BIC with optional strong hierarchy
 - Quadratic effects
 - Two-way interaction effects
 - Local marginal effect estimation
-- Coefficient plots
+- Stability under repeated subsampling
 - Extended model diagnostics
 - Local effect lineplots
 - Group-specific analyses
@@ -113,47 +113,34 @@ remotes::install_github(
 vignette("treearchi-workflow", package = "TreeArchi")
 ```
 
-## Decision 1 — trait selection
-
-Which traits should you include in your analysis? Start with the manual
-setup above and explore all its traits together.
+## Decision 1 — data overview and trait selection
 
 ```r
-d1 <- run_treearchi_trait_selection(setup)
+d1 <- run_treearchi_trait_selection(setup, response = "projected_area_m2")
+d1$candidates$table
 ```
 
-Open `Decision_1.pdf` in `d1$out_dir`. Start with the PCA heatmap, then
-review the correlation and compatibility matrices and compare the original
-and logged densities. The heatmap shows the first eight available components
-and more if needed to reach 80% cumulative explained variance.
+`Decision_1.pdf` shows response densities, correlations on the analysis
+scale, PCA bars and circles up to 80% cumulative variance, and the proposed
+starting set. Set `pca_traits`, `density_traits` or `pca_cumulative` to change
+the views. Additional plots are available with `plot_treearchi_distributions()`,
+`plot_treearchi_pca()` and `plot_treearchi_pca3d()`.
 
-The last page suggests broad starting sets for general-to-specific modelling.
-Pink groups share a strong PCA association and high pairwise correlations.
-Choose a representative from each group and keep every other biologically
-relevant trait in lilac. Inspect `d1$candidates$checks` for linear dependencies
-and strong pairs in each set. Supply known calculations via `derived_from`
-or store them in `setup$derived_from` before the run. Each suggestion sets
-aside calculated traits when a declared input is present. The full analysis
-is unchanged. Supplementary figures remain available in `d1$plots`.
+Keep a broad starting set. Declare calculations with `derived_from`.
+Exact linear dependencies and known calculations restrict the starting set.
+Correlation strength alone does not. The AmazonFACE preset gives priority
+to height and crown start over crown depth if all three are present.
+Review the choice with your biological knowledge. To repeat the analysis,
+pass a revised vector of traits including the response to the same setup.
 
-Edit a draft using your knowledge of the traits, then repeat Decision 1
-with at least two traits and the same setup.
+## Decision 2 — size controls
 
 ```r
-selected_traits <- d1$candidates$sets[[1]]
-d1_alternative <- run_treearchi_trait_selection(
-  setup, traits = selected_traits, derived_from = d1$derived_from
-)
+run_treearchi_decision2(setup, "tree_vol_m3", c("tree_height_m", "alpha_volume_m3"))
 ```
 
-Each run saves the report, four CSV tables and `decision1.rds` in a new
-folder. Distributions use each trait's finite observations. Correlations
-and PCA use the same complete trees within each run. Compare
-`d1$n_complete` with `d1_alternative$n_complete` when changing traits.
-For grouped densities, optional Spearman correlations, known mathematical
-dependencies and the number of displayed PCs, see
-`?run_treearchi_trait_selection`. The previous name
-`run_treearchi_decision1()` still works and includes Spearman by default.
+The one-page PDF records the size control and candidate dimensions.
+Selection determines which candidates remain in the final model.
 
 ## Basic workflow
 
@@ -190,23 +177,19 @@ res <- run_treearchi_mlr(
 )
 ```
 
-The search uses maximum likelihood and BIC. Its default beam carries
-up to ten improving models within two BIC units of the best model at each
-depth. This is a bounded search. It does not evaluate every possible model.
-Strong hierarchy retains the main effects of every interaction and squared
-term. The forced variable is eligible for interactions and curvature, and
-its linear effect stays throughout.
+The default search drops the term whose removal reduces BIC most, until
+no further reduction is possible. Only the forced size term must remain.
+Set `hierarchy = "strong"` to protect the parents of interactions and
+squares. Use a larger `beam_width` and `bic_window` for sensitivity checks.
+Intervals and p-values are conditional on the selected model.
 
-Review `MODEL_FIT_AUDIT.csv`, `BEAM_HISTORY.csv`, `NEAR_BEST_MODELS.csv`
-and `SELECTION_CHECK.txt` under `01_model`. Local effects include the
-estimate, standard error, 95% delta-method limits and low, medium and high
-reference values in the original units. Intervals and p-values are
-conditional on the selected model and omit selection uncertainty.
+Use `run_treearchi_subsampling()` to repeat selection on random subsets.
+Each draw compares three refits on the same observations. See
+`?plot_treearchi_surface3d` for interactive prediction and effect views.
 
 ## Group comparison
 
-Use the selected terms from the main fit, or pass its `selected_terms.csv`
-path. Group comparisons refit those terms without a new search. The
+Use the selected terms from the main fit. Group comparisons refit those terms without a new search. The
 example allows the forced size slope to vary across plots.
 
 ```r
@@ -328,25 +311,12 @@ be verified.
 
 ## Output structure
 
-Each `run_treearchi_mlr()` analysis creates a timestamped output folder with the following structure:
-
-```text
-01_model/
-02_coefficients/
-03_local_effects/
-04_diagnostics/
-05_local_effect_lineplots/
-```
-
-| Folder | Contents |
-|---|---|
-| `01_model/` | Selected model, fixed-effect estimates, model summary, BIC selection history |
-| `02_coefficients/` | Coefficient plot and coefficient table |
-| `03_local_effects/` | Local marginal effect tables |
-| `04_diagnostics/` | Residual diagnostics, Q–Q plot, leverage plot, diagnostic values |
-| `05_local_effect_lineplots/` | Local marginal effect visualisations |
-
----
+Each default main run has six files. `model_info.csv` records N, BIC, terms,
+search settings and each variable's transformation. `model_summary.txt`
+and `fixed_effects.csv` describe the fit. `local_effects.csv` and
+`local_effects.png` show local slopes with 95% intervals and cell counts.
+`diagnostics.png` contains four panels. Set `fig_format = "pdf"` for PDF
+figures or `audit = TRUE` to add detailed fit records under `audit/`.
 
 ## Main functions
 

@@ -11,7 +11,11 @@ run_treearchi_trait_selection(
   group_by = NULL,
   spearman = FALSE,
   derived_from = setup[["derived_from"]],
-  show_pcs = NULL
+  show_pcs = NULL,
+  response = NULL,
+  density_traits = response,
+  pca_traits = traits,
+  pca_cumulative = 0.8
 )
 
 run_treearchi_decision1(
@@ -20,7 +24,11 @@ run_treearchi_decision1(
   group_by = NULL,
   spearman = TRUE,
   derived_from = setup[["derived_from"]],
-  show_pcs = NULL
+  show_pcs = NULL,
+  response = NULL,
+  density_traits = response,
+  pca_traits = traits,
+  pca_cumulative = 0.8
 )
 }
 \arguments{
@@ -43,115 +51,37 @@ correlations, PCA or the observations used for either analysis.}
 columns of the setup data. If omitted, use \code{setup$derived_from} when
 present. Only pairs present in this run are marked.}
 
-\item{show_pcs}{By default, show the first eight available components
-and any more needed to explain at least 80 percent of the variance.
-Supply a positive integer to override the display count. All scores
-and loadings are saved.}
+\item{show_pcs}{Optional number of active components to display.}
+
+\item{response}{Response column, excluded from the starting predictors.}
+
+\item{density_traits}{Traits to include on the distribution page.}
+
+\item{pca_traits}{Traits for PCA. Correlations still use all selected traits.}
+
+\item{pca_cumulative}{Cumulative variance target in (0, 1].}
 }
 \value{
-Invisibly, a list with \code{traits}, \code{labels}, \code{log_vars}, \code{settings},
-\code{group_by}, \code{groups}, \code{derived_from}, \code{out_dir} and the following results:
-\itemize{
-\item \code{n_obs}, \code{n_complete}, \code{ids} and \code{included} describe all observations
-and the logical mask for the common analytical sample.
-\item \code{distributions} contains counts and summaries by trait, scale and group.
-\item \code{correlations} contains \code{pearson_original}, \code{pearson} (after transformations),
-optional \code{spearman}, \code{compatibility} and \code{derived} matrices and the
-\code{pairs} table used for the correlation CSV.
-\item \code{pca} contains \code{trait_correlations}, \code{displayed}, \code{trait_order},
-\code{variance} (eigenvalues, proportions and cumulative proportions),
-\code{loadings}, \code{scores} with observation IDs, \code{center} and \code{scale}.
-\item \code{candidates} contains \code{groups} of possible substitutes, \code{retained}
-individual traits common to all sets, editable vectors in \code{sets}, one row of
-\code{checks} per set, per-trait \code{evidence} and the \code{min_pc} and \code{min_pair}
-thresholds. Evidence includes the finite count for each distribution,
-the strongest component and its correlation, and the weakest absolute
-within-group Pearson correlation on each scale. These suggestions
-are also saved in decision1.rds.
-\item \code{plots} contains \code{candidates}, \code{distributions}, \code{pearson_original}, \code{correlations}
-(after transformations), \code{compatibility}, optional \code{spearman},
-\code{trait_pc}, \code{scree}, \code{scores} and the legacy \code{loadings} plot. The
-original Pearson, Spearman, scree, score and loading plots are
-supplementary and remain available here outside the PDF workflow.
-}
+A list with original and transformed measurements, settings,
+identifiers, distributions, correlations, PCA results, plots and an
+output directory. The starting table is in \code{candidates$table} and
+editable predictors are in \code{candidates$retained}.
 }
 \description{
 Compare distributions, correlations and principal component analysis (PCA)
-in one report. Review alternative starting sets for general-to-specific
+in one report. Review the starting set for general-to-specific
 modelling. The final choice depends on your biological question.
 }
 \details{
-To compare a different subset, reuse the same setup. For example:
-
-\if{html}{\out{<div class="sourceCode r">}}\preformatted{selected_traits <- c("dbh_m", "tree_height_m")
-alternative <- run_treearchi_trait_selection(setup, traits = selected_traits)
-alternative$pca$trait_correlations
-}\if{html}{\out{</div>}}
-
-Distributions use the finite values of each trait separately. Traits in
-\code{setup$log_vars} are shown on the original and natural log scales. The
-analysis applies each log once, leaving the setup data unchanged.
-A grouped density curve needs at least two distinct finite values.
-When a group has a single observation or no variation, only the median
-is shown. Counts include groups with no finite observations.
-
-Both Pearson matrices, optional Spearman correlations and PCA use the same
-rows with finite values for every selected trait. At least three such trees
-and variation in every trait are required. No values are imputed. Compare
-\code{n_complete} and the score IDs after changing subsets.
-
-Compatibility uses the absolute Pearson correlation after the requested
-transformations. Free means below 0.7, Judgment means 0.7 to below 0.9,
-and Avoid means at least 0.9. Classes use unrounded coefficients. A
-declared mathematical dependency is a separate flag and can be important
-even when the correlation is low. These associations can reflect tree size.
-
-PCA uses \code{\link[stats:prcomp]{stats::prcomp()}} on the analysis scale with centering and unit
-variance scaling. The largest absolute loading on each component is oriented
-positively. Trait-PC correlations are correlations with scores. Components
-with effectively zero variance have undefined correlations and are omitted
-from the heatmap. The ordering uses the strongest absolute association
-among the displayed components.
+The PDF presents densities, Pearson correlations, sorted PCA bars
+and correlation circles, followed by the proposed starting set. Correlation
+strength alone never excludes a trait. Original and analysis scales are
+checked for exact linear dependence in input order, with declared
+calculations considered last. The AmazonFACE preset adds three ratio
+declarations and prevents the height, crown start and depth triple.
 }
-\section{Candidate trait sets}{
-
-Each trait is associated with its strongest absolute trait-PC correlation
-across all non-null components, regardless of \code{show_pcs}. A group requires
-the same strongest component, absolute trait-PC correlations of at least
-0.70 and absolute Pearson correlations of at least 0.90 on the analysis
-scale. The signs of each pair must agree with their relative directions
-on the component. Complete linkage groups the strongest supported pairs
-first and requires every pair in a group to qualify. These cutoffs are
-screening heuristics. Size or a shared calculation can also explain overlap.
-
-Start with all ungrouped traits and the first trait in each group
-without declared inputs outside that group, using input order to break
-ties or if every choice has such inputs. Each alternative swaps
-one representative. In each draft, a calculated trait is set aside if
-any declared input is included. Duplicate drafts and strict subsets
-of other drafts are omitted. See \code{checks$set_aside} for these calculated
-traits. These choices affect only the editable suggestions.
-Consider the distribution, response to transformation, measurement quality
-and biological relevance of each choice. Edit a set before reusing it as
-\code{traits} and supply the same \code{derived_from} list. A rerun needs at least
-two traits. No suggestion changes the input, PCA or correlations.
-
-Each set is checked for direct links between derived traits and any of
-their declared inputs. In \code{checks$dependencies}, an empty string means
-no declared links in that set and \code{NA} means no definitions supplied.
-\code{linear_original} and \code{linear_analysis} flag numerical rank deficiency
-on the common sample after centering and scaling (QR tolerance 1e-10).
-These are \code{NA} with as many or more traits than trees. Rank checks cannot
-rule out nonlinear or undeclared calculations. \code{strong_pairs} lists any
-remaining Avoid pairs for separate review. Numerical warnings are advisory.
-
-Each call creates a new \verb{01_decision1_*} folder under \code{setup$out_base}.
-It contains Decision_1.pdf, decision1.rds (results and settings without
-plots), distributions.csv, correlations.csv, pca_traits.csv and
-pca_scores.csv. Read score IDs as text to preserve leading zeros.
-}
-
 \examples{
+\donttest{
 path <- tempfile(fileext = ".csv")
 writeLines(c("dbh_m,tree_height_m,tree_vol_m3", "0.2,15,0.3",
              "0.4,23,1.5", "0.3,17,0.8", "0.5,21,1.9"), path)
@@ -160,6 +90,7 @@ setup <- setup_treearchi_data(path, tempdir(),
 d1 <- run_treearchi_trait_selection(setup)
 d1$correlations$pairs
 d1$pca$trait_correlations
-d1$candidates$checks
+d1$candidates$table
 selected_traits <- d1$candidates$sets[[1]]
+}
 }

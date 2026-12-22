@@ -1,4 +1,3 @@
-#' @importFrom magrittr %>%
 #' @importFrom stats as.formula ave model.frame model.matrix model.response na.omit
 #' @importFrom utils capture.output combn read.table
 NULL

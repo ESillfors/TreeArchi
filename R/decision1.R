@@ -34,6 +34,7 @@
 #'   output directory. The starting table is in `candidates$table` and
 #'   editable predictors are in `candidates$retained`.
 #' @examples
+#' \donttest{
 #' path <- tempfile(fileext = ".csv")
 #' writeLines(c("dbh_m,tree_height_m,tree_vol_m3", "0.2,15,0.3",
 #'              "0.4,23,1.5", "0.3,17,0.8", "0.5,21,1.9"), path)
@@ -44,6 +45,7 @@
 #' d1$pca$trait_correlations
 #' d1$candidates$table
 #' selected_traits <- d1$candidates$sets[[1]]
+#' }
 #' @export
 run_treearchi_trait_selection <- function(setup, traits = setup$traits, group_by = NULL,
                                           spearman = FALSE, derived_from = setup[["derived_from"]],
