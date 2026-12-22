@@ -1,0 +1,25 @@
+library(TreeArchi)
+set.seed(251)
+n <- 100L
+d <- data.frame(tls_id = seq_len(n), genus = rep(1:10, 10), tree_height_m = exp(rnorm(n)),
+                tree_vol_m3 = exp(rnorm(n)))
+d$projected_area_m2 <- exp(log(d$tree_height_m) * log(d$tree_vol_m3) +
+                             d$genus / 10 + rnorm(n, sd = .1))
+path <- tempfile(fileext = ".csv")
+write.csv(d, path, row.names = FALSE)
+fit <- function(...) run_treearchi_mlr(path, tempfile(), "projected_area_m2", "tree_vol_m3",
+                                        "tree_height_m", ...)
+plain <- fit()
+expected <- c("model_summary.txt", "model_info.csv", "fixed_effects.csv", "local_effects.csv",
+              "local_effects.png", "diagnostics.png")
+stopifnot(setequal(list.files(plain$output_root), expected))
+checked <- fit(audit = TRUE, fig_format = "pdf")
+audit <- file.path(checked$output_root, "audit")
+stopifnot(setequal(list.files(checked$output_root), c("audit", sub("png$", "pdf", expected))),
+          setequal(list.files(audit), c("FINAL_MODEL.rds", "MODEL_FIT_AUDIT.csv",
+                  "IMPROVING_CANDIDATES.csv", "BEAM_HISTORY.csv", "selection_history.csv",
+                  "NEAR_BEST_MODELS.csv", "SELECTION_CHECK.txt", "diagnostic_values.csv")),
+          all(c("Search: backward BIC (beam width 1)", "Hierarchy: none") %in%
+                readLines(file.path(audit, "SELECTION_CHECK.txt"))))
+info <- read.csv(file.path(plain$output_root, "model_info.csv"))
+stopifnot(nrow(info) == 3, all(info$logged), all(info$N == n), all(info$hierarchy == "none"))

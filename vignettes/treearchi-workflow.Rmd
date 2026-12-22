@@ -426,7 +426,7 @@ on crown size. To leave crown size out, omit all crown-size candidates.
 ### Fit and select
 
 Use the same synthetic CSV and output folder as in Decision 1. This small
-example keeps one search path at each step. The default beam width is 10.
+example keeps one search path at each step. Only tree volume is protected.
 
 ```{r fit-main, warning=FALSE}
 predictors <- c("tree_height_m", "csh_raw", "alpha_volume_m3")
@@ -434,17 +434,14 @@ fit <- run_treearchi_mlr(
   data_path, out_base,
   response_var = "projected_area_m2",
   forced_var = "tree_vol_m3",
-  predictor_vars = predictors,
-  beam_width = 1L,
-  make_coef_plot = FALSE,
-  make_local_effect_lineplots = FALSE
+  predictor_vars = predictors
 )
 selected <- fit$model_result$selected$terms
 selected
 ```
 
-Selection keeps the main effects of every retained interaction or squared
-term. The bounded BIC search can miss models outside the beam.
+Backward BIC removes the term that improves BIC most at each step.
+An interaction or square may remain after a main effect is removed.
 
 ### Check the model
 

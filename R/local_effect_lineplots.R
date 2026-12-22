@@ -14,121 +14,28 @@ theme_effect <- function(base_size = 19) {
     )
 }
 
-save_local_effect_lineplots <- function(local_effects,
-                                        out_dir,
-                                        response_label = NULL) {
-
-  dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
-
-  if (is.null(local_effects) || nrow(local_effects) == 0) {
-    return(invisible(NULL))
-  }
-
-  response_label <- response_label %||% "response"
-
-  plot_df <- local_effects |>
-    dplyr::filter(!is.na(partner_var)) |>
-    dplyr::mutate(
-      focal_class = factor(focal_class, levels = c("low", "medium", "high")),
-      partner_class = factor(partner_class, levels = c("low", "medium", "high")),
-      focal_clean = short_pretty(pretty_term(focal_var, pretty_names)),
-      partner_clean = short_pretty(pretty_term(partner_var, pretty_names)),
-      facet_label = factor(
-        paste0(partner_clean, ": ", partner_class),
-        levels = paste0(unique(partner_clean)[1], ": ", c("low", "medium", "high"))
-      )
-    )
-
-  if (nrow(plot_df) == 0) {
-    message("No interaction local effects found. Skipping local effect lineplots.")
-    return(invisible(NULL))
-  }
-
-  combos <- plot_df |>
-    dplyr::distinct(focal_var, partner_var, focal_clean, partner_clean)
-
-  plots <- list()
-
-  for (i in seq_len(nrow(combos))) {
-
-    focal_i <- combos$focal_var[i]
-    partner_i <- combos$partner_var[i]
-
-    df_i <- plot_df |>
-      dplyr::filter(
-        focal_var == focal_i,
-        partner_var == partner_i
-      ) |>
-      dplyr::mutate(
-        facet_label = factor(
-          paste0(partner_clean, ": ", partner_class),
-          levels = paste0(unique(partner_clean)[1], ": ", c("low", "medium", "high"))
-        )
-      )
-
-    focal_lab <- combos$focal_clean[i]
-
-    p <- ggplot2::ggplot(
-      df_i,
-      ggplot2::aes(
-        x = as.numeric(focal_class),
-        y = local_beta,
-        group = 1
-      )
-    ) +
-      ggplot2::geom_hline(
-        yintercept = 0,
-        linetype = "dashed",
-        color = "grey55",
-        linewidth = 1.0
-      ) +
-      ggplot2::geom_line(
-        linewidth = 2.0,
-        color = "#2F5D46",
-        alpha = 0.90,
-        lineend = "butt",
-        linejoin = "mitre"
-      ) +
-      ggplot2::geom_point(
-        size = 4.2,
-        color = "black",
-        fill = "#5E8A6A",
-        shape = 21,
-        stroke = 1.0
-      ) +
-      ggplot2::facet_wrap(~ facet_label, nrow = 1) +
-      ggplot2::scale_x_continuous(
-        breaks = c(1, 2, 3),
-        labels = c("Low", "Medium", "High"),
-        expand = ggplot2::expansion(mult = c(0.08, 0.08))
-      ) +
-      ggplot2::labs(
-        title = paste0(focal_lab, " effect to ", short_pretty(response_label)),
-        x = paste0(focal_lab, " class"),
-        y = paste0("Local marginal effect to ", short_pretty(response_label))
-      ) +
-      theme_effect(base_size = 19)
-
-    out_name <- paste0(
-      "EFFECT_",
-      safe_filename(focal_i, 40),
-      "_BY_",
-      safe_filename(partner_i, 40)
-    )
-
-    safe_write_csv(
-      df_i,
-      file.path(out_dir, paste0(out_name, ".csv"))
-    )
-
-    safe_ggsave(file.path(out_dir, paste0(out_name, ".png")), p, width = 16.5, height = 7.2, dpi = 600)
-    safe_ggsave(file.path(out_dir, paste0(out_name, ".pdf")), p, width = 16.5, height = 7.2, dpi = 600)
-    if (requireNamespace("svglite", quietly = TRUE)) {
-      safe_ggsave(file.path(out_dir, paste0(out_name, ".svg")), p, width = 16.5, height = 7.2, dpi = 600)
-    }
-
-    plots[[out_name]] <- p
-  }
-
-  invisible(plots)
+local_effect_panels <- function(effects, transforms, response) {
+  key <- paste(effects$focal_var, effects$partner_var)
+  profiles <- split(effects, factor(key, levels = unique(key)))
+  ncol <- min(4L, ceiling(sqrt(length(profiles))))
+  panels <- lapply(profiles, function(d) {
+    single <- is.na(d$partner_var[1])
+    d$focal_class <- factor(d$focal_class, c("low", "medium", "high"))
+    d$level <- factor(if (single) "mean" else d$partner_class, c("low", "medium", "high", "mean"))
+    label <- d$focal_var[1]
+    if (!single) label <- paste(label, "by", d$partner_var[1])
+    ggplot2::ggplot(d, ggplot2::aes(.data$focal_class, .data$local_beta,
+                                     colour = .data$level, group = .data$level)) +
+      ggplot2::geom_hline(yintercept = 0, colour = "grey80") +
+      ggplot2::geom_line() + ggplot2::geom_point() +
+      ggplot2::scale_colour_manual(values = c(low = "#8B3973", medium = "#75569B",
+                                              high = "#283F67", mean = "#75569B"),
+                                   guide = if (single) "none" else "legend") +
+      ggplot2::labs(title = label, x = NULL, y = "Local effect", colour = "Partner") +
+      ggplot2::theme_minimal(base_size = 10) +
+      ggplot2::theme(plot.title = ggplot2::element_text(size = 11, face = "bold"))
+  })
+  plot <- patchwork::wrap_plots(unname(panels), ncol = ncol, guides = "collect") &
+    ggplot2::theme(legend.position = "bottom")
+  list(plot = plot, width = max(6, 4.6 * ncol), height = 1.4 + 3.2 * ceiling(length(panels) / ncol))
 }

@@ -202,10 +202,10 @@ select_hierarchical_beam <- function(dat, resp, forced, candidates, rand_terms,
     audit <- audit_table()
     safe_write_csv(audit, file.path(out_dir, "MODEL_FIT_AUDIT.csv"))
     safe_write_csv(depth_history, file.path(out_dir, "BEAM_HISTORY.csv"))
-    if (length(candidate_history)) {
-      safe_write_csv(dplyr::bind_rows(candidate_history),
-                     file.path(out_dir, "IMPROVING_CANDIDATES.csv"))
-    }
+    candidates <- if (length(candidate_history)) dplyr::bind_rows(candidate_history) else
+      tibble::tibble(depth = integer(), rank = integer(), BIC = numeric(), delta_BIC_at_depth = numeric(),
+                     retained = logical(), last_dropped = character(), terms = character())
+    safe_write_csv(candidates, file.path(out_dir, "IMPROVING_CANDIDATES.csv"))
     near_best <- audit[audit$status == "ok" & audit$BIC <= best$BIC + bic_window + tol, , drop = FALSE]
     near_best$delta_BIC <- near_best$BIC - best$BIC
     near_best <- near_best[order(near_best$BIC, near_best$model_key), , drop = FALSE]

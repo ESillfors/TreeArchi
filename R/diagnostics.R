@@ -86,7 +86,7 @@ make_diag_plots_lmm <- function(model,
                                 response_label,
                                 out_dir,
                                 id_col = "tls_id",
-                                label_n = 5) {
+                                label_n = 5, fig_format = "png", audit_dir = out_dir) {
 
   dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
 
@@ -127,10 +127,7 @@ make_diag_plots_lmm <- function(model,
       .cooks = lev_obj$cooks
     )
 
-  safe_write_csv(
-    dd,
-    file.path(out_dir, "diagnostic_values.csv")
-  )
+  if (!is.null(audit_dir)) safe_write_csv(dd, file.path(audit_dir, "diagnostic_values.csv"))
 
   label_df <- dd |>
     dplyr::filter(is.finite(.absstd)) |>
@@ -174,14 +171,6 @@ make_diag_plots_lmm <- function(model,
     ) +
     theme_modern() +
     ggplot2::theme(legend.position = "none")
-
-  safe_ggsave(
-    file.path(out_dir, "diag_resid_fit.png"),
-    p1,
-    width = 8.6,
-    height = 5.6,
-    dpi = 340
-  )
 
   # 2. Q-Q plot with simulated 99% envelope
   qq_env <- make_qq_envelope_normal(
@@ -269,14 +258,6 @@ make_diag_plots_lmm <- function(model,
     theme_modern() +
     ggplot2::theme(legend.position = "none")
 
-  safe_ggsave(
-    file.path(out_dir, "diag_qq_boot99.png"),
-    p2,
-    width = 8.6,
-    height = 5.6,
-    dpi = 340
-  )
-
   # 3. Scale-location
   p3 <- ggplot2::ggplot(dd, ggplot2::aes(x = .fitted, y = .sqrt_abs_stdres)) +
     ggplot2::geom_point(
@@ -308,14 +289,6 @@ make_diag_plots_lmm <- function(model,
     ) +
     theme_modern() +
     ggplot2::theme(legend.position = "none")
-
-  safe_ggsave(
-    file.path(out_dir, "diag_scale_location.png"),
-    p3,
-    width = 8.6,
-    height = 5.6,
-    dpi = 340
-  )
 
   # 4. Residuals vs leverage
   lev_label_df <- dd |>
@@ -358,14 +331,6 @@ make_diag_plots_lmm <- function(model,
     theme_modern() +
     ggplot2::theme(legend.position = "none")
 
-  safe_ggsave(
-    file.path(out_dir, "diag_resid_leverage.png"),
-    p4,
-    width = 8.6,
-    height = 5.6,
-    dpi = 340
-  )
-
   # Combined 4-panel diagnostic figure
   p_combined <- patchwork::wrap_plots(
     p1, p2, p3, p4,
@@ -381,22 +346,8 @@ make_diag_plots_lmm <- function(model,
       )
     )
 
-  safe_ggsave(
-    file.path(out_dir, "diag_extended_4panel.png"),
-    p_combined,
-    width = 15.5,
-    height = 11.5,
-    dpi = 340
-  )
-
-  safe_ggsave(
-    file.path(out_dir, "diag_extended_4panel.pdf"),
-    p_combined,
-    width = 15.5,
-    height = 11.5,
-    dpi = 340
-  )
-
+  safe_ggsave(file.path(out_dir, paste0("diagnostics.", fig_format)), p_combined,
+              width = 15.5, height = 11.5, dpi = 180)
   invisible(list(
     p_resid = p1,
     p_qq = p2,
