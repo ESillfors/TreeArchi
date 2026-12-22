@@ -84,5 +84,13 @@ write_decision1_report <- function(result) {
   report_plot(result$plots$circles, .08 + (.79 - b) / 2, .79 - b)
   decision_header(heading, "04   /   04")
   selection_page(result$candidates$table)
+  more_plots(.078)
   invisible(file)
+}
+
+more_plots <- function(y) {
+  decision1_text("More plots", .055, y, 11, "#8B2364", TRUE)
+  decision1_text("plot_treearchi_distributions()     plot_treearchi_pca()     plot_treearchi_pca3d()",
+                 .19, y, 10)
+  decision1_text("plot_treearchi_surface3d()     plot_treearchi_surfaces3d()", .19, y - .024, 10)
 }

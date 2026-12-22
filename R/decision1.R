@@ -120,7 +120,8 @@ run_treearchi_trait_selection <- function(setup, traits = setup$traits, group_by
                    log_base = "natural", center = TRUE, scale = TRUE)
   result <- list(response = response, density_traits = density_traits, pca_traits = pca_traits,
                  pca_cumulative = pca_cumulative, height_identity = height_identity,
-                 original = original, analysis = x, traits = traits, labels = labels, log_vars = logs, settings = settings,
+                 original = original, analysis = x, traits = traits,
+                 group_data = setup$data[setdiff(names(setup$data), traits)], labels = labels, log_vars = logs, settings = settings,
                  group_by = group_by, groups = groups, derived_from = derived_from,
                  n_obs = nrow(x), n_complete = nrow(complete), ids = setup$ids, included = keep,
                  distributions = dist, correlations = correlations, pca = pca,

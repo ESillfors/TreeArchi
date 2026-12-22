@@ -474,3 +474,18 @@ plot_treearchi_sensitivity_gradient(
   focal_var = "tree_height_m", partner_var = "csh_raw"
 )
 ```
+
+### More plots
+
+Use `plot_treearchi_distributions()` for additional traits and
+`plot_treearchi_pca()` for bars, circles, scores or biplots. The rotatable
+views require **plotly** and **htmlwidgets**. Supply `out_file` to save a
+single plot or use `plot_treearchi_surfaces3d(fit, out_dir)` for every
+selected interaction.
+
+```{r more-plots, eval=FALSE}
+plot_treearchi_distributions(d1, c("tree_height_m", "tree_vol_m3"))
+plot_treearchi_pca(d1, "scores", pcs = 1:2, group_by = "plot")
+plot_treearchi_pca3d(d1, c("tree_height_m", "tree_vol_m3", "csh_raw"))
+plot_treearchi_surface3d(fit, "tree_height_m", "csh_raw", type = "effect")
+```

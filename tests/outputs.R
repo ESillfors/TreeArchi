@@ -30,3 +30,16 @@ stopifnot(isTRUE(all.equal(diagnostic$.stdres, unname(residuals(checked$selected
           nrow(plain$local_effects) == 18L,
           all(plain$local_effects$extrapolation == (plain$local_effects$n_cell < 3)),
           any(with(plain$local_effects, focal_var == "tree_vol_m3" & partner_var == "tree_height_m")))
+
+for (v in unique(plain$local_effects$focal_var)) {
+  cells <- subset(plain$local_effects, focal_var == v)
+  slopes <- TreeArchi:::surface_values(plain, v, cells$partner_var[1],
+                                       cells$focal_mean, cells$partner_mean, "effect")
+  stopifnot(isTRUE(all.equal(slopes, cells$local_beta, tolerance = 1e-10)))
+}
+if (requireNamespace("htmlwidgets", quietly = TRUE) && requireNamespace("plotly", quietly = TRUE)) {
+  p <- plot_treearchi_surface3d(plain, "tree_height_m", "tree_vol_m3", n = 15)
+  pred <- plot_treearchi_surface3d(plain, "tree_height_m", "tree_vol_m3", type = "prediction", n = 15)
+  stopifnot(inherits(p, "plotly"), inherits(pred, "plotly"),
+            anyNA(plotly::plotly_build(p)$x$data[[1]]$z))
+}

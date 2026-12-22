@@ -30,5 +30,6 @@ run_treearchi_decision2 <- function(setup, forced, candidates = character()) {
   decision1_text("What to do", .085, .435, 17, "#8B2364", TRUE)
   decision1_text("Force one overall size variable. Keep height and crown size as candidates", .085, .361, 14)
   decision1_text("when relevant. They are controlled only if retained in the selected model.", .085, .306, 14)
+  more_plots(.13)
   invisible(file)
 }
