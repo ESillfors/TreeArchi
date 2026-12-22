@@ -30,7 +30,7 @@ model_predictors <- function(terms) {
 
 # Main and group tables use the same reference levels and term order.
 effect_grid <- function(dat, terms, in_group = rep(TRUE, nrow(dat)),
-                        within_group = FALSE, include_singles = FALSE) {
+                        within_group = FALSE, include_singles = FALSE, all_pairs = FALSE) {
   vars <- model_predictors(terms)
   pairs <- strsplit(terms[grepl(":", terms, fixed = TRUE)], ":", fixed = TRUE)
   rows <- if (within_group) in_group else rep(TRUE, nrow(dat))
@@ -42,6 +42,7 @@ effect_grid <- function(dat, terms, in_group = rep(TRUE, nrow(dat)),
     partners <- unlist(lapply(pairs, function(pair) {
       if (focal %in% pair) setdiff(pair, focal)
     }), use.names = FALSE)
+    if (all_pairs) partners <- setdiff(vars, focal)
     if (include_singles || !length(partners)) partners <- c(partners, NA_character_)
     for (partner in partners) {
       single <- is.na(partner)
@@ -87,7 +88,7 @@ evaluate_effects <- function(model, grid, dummy = list()) {
 
 compute_local_effects_table <- function(model, dat) {
   terms <- attr(stats::terms(fixed_formula(stats::formula(model))), "term.labels")
-  grid <- evaluate_effects(model, effect_grid(dat, terms))
+  grid <- evaluate_effects(model, effect_grid(dat, terms, all_pairs = TRUE))
   b <- lme4::fixef(model)
   grid$beta_main <- unname(b[grid$focal_var])
   grid$beta_main[is.na(grid$beta_main)] <- 0
@@ -96,6 +97,7 @@ compute_local_effects_table <- function(model, dat) {
   pair <- paste(grid$focal_var, grid$partner_var, sep = ":")
   reverse <- paste(grid$partner_var, grid$focal_var, sep = ":")
   grid$beta_int <- unname(b[ifelse(pair %in% names(b), pair, reverse)])
+  grid$beta_int[is.na(grid$beta_int)] <- 0
   # For this quadratic model the derivative is affine in the predictors.
   # Its value at their means equals the mean over the fitted observations.
   vars <- model_predictors(terms)

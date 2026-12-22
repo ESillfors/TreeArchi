@@ -23,3 +23,10 @@ stopifnot(setequal(list.files(checked$output_root), c("audit", sub("png$", "pdf"
                 readLines(file.path(audit, "SELECTION_CHECK.txt"))))
 info <- read.csv(file.path(plain$output_root, "model_info.csv"))
 stopifnot(nrow(info) == 3, all(info$logged), all(info$N == n), all(info$hierarchy == "none"))
+
+diagnostic <- read.csv(file.path(audit, "diagnostic_values.csv"))
+stopifnot(isTRUE(all.equal(diagnostic$.stdres, unname(residuals(checked$selected_model, scaled = TRUE)))),
+          !isTRUE(all.equal(diagnostic$.stdres, diagnostic$.resid)),
+          nrow(plain$local_effects) == 18L,
+          all(plain$local_effects$extrapolation == (plain$local_effects$n_cell < 3)),
+          any(with(plain$local_effects, focal_var == "tree_vol_m3" & partner_var == "tree_height_m")))

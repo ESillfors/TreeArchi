@@ -101,13 +101,7 @@ make_diag_plots_lmm <- function(model,
     dat <- dat[seq_len(length(fitted)), , drop = FALSE]
   }
 
-  stdres <- tryCatch(
-    as.numeric(stats::residuals(model)),
-    error = function(e) {
-      sdr <- stats::sd(resid, na.rm = TRUE)
-      if (is.finite(sdr) && sdr > 0) resid / sdr else resid
-    }
-  )
+  stdres <- as.numeric(stats::residuals(model, scaled = TRUE))
 
   lev_obj <- get_fixedpart_leverage(model)
 
