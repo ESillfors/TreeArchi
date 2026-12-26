@@ -16,7 +16,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os:
+          - ubuntu-latest
+          # Use Intel for pushes to avoid ARM64 queue cancellations.
+          - ${{ github.event_name == 'push' && 'macos-26-intel' || 'macos-latest' }}
+          - windows-latest
         r: [release]
         include:
           - os: ubuntu-latest
