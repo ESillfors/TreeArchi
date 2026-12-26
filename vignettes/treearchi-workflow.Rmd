@@ -73,7 +73,11 @@ summary { color: #664B97; font-weight: 600; cursor: pointer; }
 ```{r synthetic, include=FALSE}
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>", message = FALSE,
                       fig.width = 10.4, fig.height = 9, dpi = 145, out.width = "100%")
-if (capabilities("cairo")) knitr::opts_chunk$set(dev.args = list(type = "cairo"))
+if (capabilities("aqua")) {
+  knitr::opts_chunk$set(dev.args = list(type = "quartz"))
+} else if (capabilities("cairo")) {
+  knitr::opts_chunk$set(dev.args = list(type = "cairo"))
+}
 # This simulation illustrates the workflow only. All parameters are invented.
 set.seed(1)
 n <- 200

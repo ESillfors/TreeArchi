@@ -56,7 +56,10 @@ selection_page <- function(d) {
 }
 
 open_report <- function(file, width, height) {
-  if (capabilities("cairo")) {
+  # On macOS, Cairo may be compiled in but unusable without XQuartz.
+  if (capabilities("aqua")) {
+    grDevices::quartz(type = "pdf", file = file, width = width, height = height, bg = "white")
+  } else if (capabilities("cairo")) {
     grDevices::cairo_pdf(file, width = width, height = height, onefile = TRUE, bg = "white")
   } else grDevices::pdf(file, width = width, height = height, useDingbats = FALSE)
 }
