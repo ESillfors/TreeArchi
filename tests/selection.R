@@ -1,21 +1,8 @@
 library(TreeArchi)
 
-hierarchy_ok <- TreeArchi:::hierarchy_ok
-can_drop <- TreeArchi:::can_drop_hierarchical
-select_beam <- TreeArchi:::select_hierarchical_beam
+select_bic <- TreeArchi:::select_backward_bic
 local_effect_ci <- TreeArchi:::local_effect_ci
 local_effect_diff <- TreeArchi:::local_effect_diff
-
-# Strong hierarchy covers interactions and squared terms.
-stopifnot(!hierarchy_ok(c("x:y", "x")),
-          !hierarchy_ok(c("I(x^2)", "y")),
-          hierarchy_ok(c("x", "y", "x:y", "I(x^2)")),
-          !hierarchy_ok(c("x", "y"), forced = "z"),
-          !can_drop("x", c("x", "I(x^2)"), character()),
-          !can_drop("y", c("x", "y", "x:y"), character()),
-          can_drop("I(x^2)", c("x", "I(x^2)"), character()),
-          can_drop("x:y", c("x", "y", "x:y"), character()),
-          !can_drop("x", c("x", "y"), "x"))
 
 # Simulated data with a known curved, interacting structure.
 set.seed(42)
@@ -26,22 +13,13 @@ d$y <- 0.6 * d$x + 0.4 * d$z - 0.3 * d$x^2 + 0.35 * d$x * d$z +
   stats::rnorm(12, 0, 0.3)[d$g] + rnorm(n, 0, 0.4)
 
 terms_full <- c("x", "z", "u", "x:z", "x:u", "z:u", "I(x^2)", "I(z^2)", "I(u^2)")
-sel <- select_beam(d, "y", forced = "x", candidates = setdiff(terms_full, "x"),
-                   rand_terms = "(1|g)", beam_width = 10L, bic_window = 2,
-                   inference = FALSE, hierarchy = "strong")
-stopifnot(hierarchy_ok(sel$terms, "x"),
-          all(c("x", "z", "x:z", "I(x^2)") %in% sel$terms),
-          isTRUE(all.equal(sel$BIC, stats::BIC(sel$model))),
-          sel$history$dropped[1] == "FULL MODEL",
-          nrow(sel$history) == length(setdiff(terms_full, sel$terms)) + 1L)
-
-# A beam of width 1 (greedy search) also returns a valid hierarchical model.
-# A wider beam is not guaranteed to reach a lower BIC, so that is not tested.
-sel1 <- select_beam(d, "y", forced = "x", candidates = setdiff(terms_full, "x"),
-                    rand_terms = "(1|g)", beam_width = 1L, bic_window = 0,
-                    inference = FALSE, hierarchy = "strong")
-stopifnot(hierarchy_ok(sel1$terms, "x"),
-          isTRUE(all.equal(sel1$BIC, stats::BIC(sel1$model))))
+sel <- select_bic(d, "y", "x", setdiff(terms_full, "x"), "(1|g)", inference = FALSE)
+# Results of the original default on these synthetic data.
+stopifnot(identical(sel$terms, c("x", "z", "I(x^2)", "x:z")),
+          abs(sel$BIC - 335.44031251939356) < 1e-5,
+          identical(sel$BIC, stats::BIC(sel$model)),
+          identical(sel$history$dropped, c("FULL MODEL", "x:u", "u", "z:u", "I(u^2)", "I(z^2)")),
+          all(diff(sel$history$crit_value) < 0))
 
 # Local effect = analytic derivative of the fitted linear predictor.
 m <- sel$model
@@ -64,7 +42,7 @@ stopifnot(isTRUE(all.equal(le0$estimate, unname(lme4::fixef(m0)[["x"]]))),
 
 # Group comparison in one model: shared curvature and interaction,
 # group-specific intercepts and slopes of x and z, and a group-specific x:z
-# term (hierarchical: grp:x, grp:z and x:z are all present).
+# term.
 d$grp <- factor(rep(c("A", "B", "C"), length.out = n))
 mg <- lme4::lmer(y ~ x + z + I(x^2) + x:z + grp + grp:x + grp:z + grp:x:z + (1 | g),
                  data = d, REML = FALSE)
@@ -96,22 +74,21 @@ for (v in c("tree_height_m", "sba_degrees")) {
   stopifnot(isTRUE(all.equal(restored, raw[[v]])))
 }
 
-# Fixed model order matters to beam tie-breaking, including the forced variable.
+# Fixed model order matters to tie-breaking, including the forced variable.
 audit <- tempfile()
 variant <- TreeArchi:::run_interaction_quadratic_bic(
-  d, "y", "z", "x", "(1|g)", beam_width = 1L, bic_window = 0, out_dir = audit, hierarchy = "strong"
+  d, "y", "z", "x", "(1|g)", out_dir = audit
 )
-stopifnot(all(file.exists(file.path(audit, c("MODEL_FIT_AUDIT.csv", "BEAM_HISTORY.csv",
-                                            "NEAR_BEST_MODELS.csv", "SELECTION_CHECK.txt")))),
+stopifnot(all(file.exists(file.path(audit, c("MODEL_FIT_AUDIT.csv", "SELECTION_CHECK.txt")))),
           identical(attr(terms(variant$full_model), "term.labels"),
                     c("x", "z", "I(x^2)", "I(z^2)", "x:z")),
-          hierarchy_ok(variant$selected$terms, "z"))
+          "z" %in% variant$selected$terms)
 
 spec <- TreeArchi:::group_spec
 fixed <- c("x", "z", "I(x^2)", "x:z")
 bad <- function(expr) inherits(try(expr, silent = TRUE), "try-error")
-stopifnot(bad(spec(fixed, "u", character())), bad(spec(fixed, "x", "x:z")),
-          bad(spec(fixed, "z", "I(x^2)")), bad(spec(fixed, c("x", "z"), "I(z^2)")),
+stopifnot(bad(spec(fixed, "u", character())), identical(spec(fixed, "x", "x:z")$extra, "x:z"),
+          bad(spec(fixed, c("x", "z"), "I(z^2)")),
           bad(spec(c("x", "z"), c("x", "z"), "x:z")),
           identical(spec(fixed, NULL, "z:x")$extra, "x:z"))
 
@@ -204,12 +181,12 @@ if (identical(Sys.getenv("NOT_CRAN"), "true")) {
             all(collected$local_beta <= collected$upper))
 }
 
-# With no hierarchy the interaction remains even when x is removed.
+# The interaction remains even when x is removed.
 probe <- d
 probe$y <- 2 * d$x * d$z + 0.4 * d$z + as.numeric(d$g) / 10 + sin(seq_len(n)) / 8
-back <- select_beam(probe, "y", "z", c("x", "u", "x:z", "I(x^2)"), "(1|g)", inference = FALSE)
-stopifnot(back$hierarchy == "none", back$beam_width == 1L,
-          "z:x" %in% back$terms, !"x" %in% back$terms,
+back <- select_bic(probe, "y", "z", c("x", "u", "x:z", "I(x^2)"), "(1|g)", inference = FALSE)
+stopifnot(identical(back$terms, c("z", "I(x^2)", "z:x")),
+          abs(back$BIC + 387.5529302640507) < 1e-5,
           "x" %in% TreeArchi:::compute_local_effects_table(back$model, probe)$focal_var)
 # Compare each accepted step with all its one-term deletions.
 active <- c("z", "x", "u", "I(x^2)", "z:x")

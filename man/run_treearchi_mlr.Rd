@@ -15,10 +15,7 @@ run_treearchi_mlr(
   analysis_tag = "TREEARCHI_MLR",
   audit = FALSE,
   fig_format = c("png", "pdf"),
-  label_n = 5,
-  beam_width = 1L,
-  bic_window = 2,
-  hierarchy = c("none", "strong")
+  label_n = 5
 )
 }
 \arguments{
@@ -43,19 +40,13 @@ run_treearchi_mlr(
 \item{fig_format}{Save both figures as PNG (default) or PDF.}
 
 \item{label_n}{Number of observations to label in diagnostics.}
-
-\item{beam_width}{Maximum number of improving models kept at each depth.}
-
-\item{bic_window}{Maximum BIC distance from the best model at a depth
-for retention in the beam. The forced variable always stays. Selection
-follows a single path by default.}
-
-\item{hierarchy}{Use independent deletion or enforce strong hierarchy.}
 }
 \value{
 A list with output paths, analysed data, fitted models, effects,
 diagnostics and plots.
 }
 \description{
-Run the main TreeArchi MLR workflow
+Start with all main effects, squares and pairwise interactions. At each
+step remove the term that lowers BIC most, until no deletion improves it.
+Only the size control is protected.
 }

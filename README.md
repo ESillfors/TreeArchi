@@ -16,7 +16,7 @@ TreeArchi was developed for terrestrial laser scanning (TLS)-derived tree archit
 
 - Joint exploration of trait distributions, correlations and PCA
 - Size-controlled linear mixed-effects models
-- Independent backward BIC with optional strong hierarchy
+- Backward BIC with a fixed size control
 - Quadratic effects
 - Two-way interaction effects
 - Local marginal effect estimation
@@ -177,10 +177,8 @@ res <- run_treearchi_mlr(
 )
 ```
 
-The default search drops the term whose removal reduces BIC most, until
+The search drops the term whose removal reduces BIC most, until
 no further reduction is possible. Only the forced size term must remain.
-Set `hierarchy = "strong"` to protect the parents of interactions and
-squares. Use a larger `beam_width` and `bic_window` for sensitivity checks.
 Intervals and p-values are conditional on the selected model.
 
 Use `run_treearchi_subsampling()` to repeat selection on random subsets.
@@ -212,8 +210,7 @@ flags cells with fewer than three trees. Group tests use Satterthwaite
 F-tests with `lmerTest` and likelihood-ratio tests when it is unavailable.
 
 Group-specific squares and interactions belong in `group_extra_terms`.
-Each must already occur in the selected model, with the corresponding
-predictors included in `group_slopes`.
+Each must already occur in the selected model.
 
 ---
 

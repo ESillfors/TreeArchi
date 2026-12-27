@@ -48,8 +48,7 @@ model or path to its selected_terms.csv.}
 includes all selected main effects. Use character(0) for intercepts only.}
 
 \item{group_extra_terms}{Selected squares or interactions, without the
-group prefix, whose coefficients may differ by group. Their predictors
-must also have group-specific slopes.}
+group prefix, whose coefficients may differ by group.}
 
 \item{lmh_within_group}{Use within-group rather than pooled tertile means
 for per-group tables and figures. Within-group levels mix differences

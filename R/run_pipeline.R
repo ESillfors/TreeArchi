@@ -1,15 +1,13 @@
 #' Run the main TreeArchi MLR workflow
 #'
+#' Start with all main effects, squares and pairwise interactions. At each
+#' step remove the term that lowers BIC most, until no deletion improves it.
+#' Only the size control is protected.
 #' @inheritParams run_treearchi_sensitivity
 #' @param forced_var Column retained for size control.
 #' @param audit Add the fitted model, search records and diagnostic values to audit/.
 #' @param fig_format Save both figures as PNG (default) or PDF.
 #' @param label_n Number of observations to label in diagnostics.
-#' @param beam_width Maximum number of improving models kept at each depth.
-#' @param bic_window Maximum BIC distance from the best model at a depth
-#'   for retention in the beam. The forced variable always stays. Selection
-#'   follows a single path by default.
-#' @param hierarchy Use independent deletion or enforce strong hierarchy.
 #' @return A list with output paths, analysed data, fitted models, effects,
 #'   diagnostics and plots.
 #' @export
@@ -22,10 +20,7 @@ run_treearchi_mlr <- function(data_path,
                               id_col = "tls_id",
                               analysis_tag = "TREEARCHI_MLR",
                               audit = FALSE, fig_format = c("png", "pdf"),
-                              label_n = 5,
-                              beam_width = 1L,
-                              bic_window = 2,
-                              hierarchy = c("none", "strong")) {
+                              label_n = 5) {
 
   fig_format <- match.arg(fig_format)
   if (!is.logical(audit) || length(audit) != 1L || is.na(audit)) stop("Set audit to TRUE or FALSE.")
@@ -69,7 +64,7 @@ run_treearchi_mlr <- function(data_path,
     forced_var = forced_var,
     x_vars = predictor_vars,
     rand_terms = rand_terms,
-    beam_width = beam_width, bic_window = bic_window, out_dir = audit_dir, hierarchy = match.arg(hierarchy)
+    out_dir = audit_dir
   )
 
   selected <- model_res$selected
@@ -79,8 +74,7 @@ run_treearchi_mlr <- function(data_path,
     response_var = response_var, forced_var = forced_var, random_effect_var = random_effect_var,
     id_col = id_col, N = stats::nobs(selected_model), BIC = selected$BIC,
     selected_terms = paste(selected$terms, collapse = " + "),
-    search = selected$search, hierarchy = selected$hierarchy,
-    beam_width = beam_width, bic_window = bic_window
+    search = selected$search
   )
   transforms <- attr(dat_model, "transforms")
   info <- dplyr::bind_cols(model_info, transforms)

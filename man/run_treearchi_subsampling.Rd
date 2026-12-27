@@ -14,9 +14,6 @@ run_treearchi_subsampling(
   seed = 1,
   by_group = NULL,
   random_effect_var = "genus",
-  beam_width = 1L,
-  bic_window = 2,
-  hierarchy = c("none", "strong"),
   out_dir = NULL
 )
 }
@@ -36,14 +33,6 @@ run_treearchi_subsampling(
 \item{by_group}{Optional column used to stratify sampling.}
 
 \item{random_effect_var}{Random intercept column.}
-
-\item{beam_width}{Maximum number of improving models kept at each depth.}
-
-\item{bic_window}{Maximum BIC distance from the best model at a depth
-for retention in the beam. The forced variable always stays. Selection
-follows a single path by default.}
-
-\item{hierarchy}{Use independent deletion or enforce strong hierarchy.}
 
 \item{out_dir}{Optional directory for two tables and one PNG.}
 }

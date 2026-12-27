@@ -28,9 +28,7 @@
 run_treearchi_subsampling <- function(data, response, forced, predictors,
                                       drop_shares = c(.10, .20, .30, .40), reps = 20, seed = 1,
                                       by_group = NULL, random_effect_var = "genus",
-                                      beam_width = 1L, bic_window = 2,
-                                      hierarchy = c("none", "strong"), out_dir = NULL) {
-  hierarchy <- match.arg(hierarchy)
+                                      out_dir = NULL) {
   if (is.character(data) && length(data) == 1L) data <- read_messy_csv(data)
   vars <- union(predictors, forced)
   required <- unique(c(response, vars, random_effect_var, by_group))
@@ -60,8 +58,7 @@ run_treearchi_subsampling <- function(data, response, forced, predictors,
     sub
   }
   select <- function(d) {
-    run_interaction_quadratic_bic(d, response, forced, predictors, random,
-                                  beam_width, bic_window, hierarchy = hierarchy)$selected
+    run_interaction_quadratic_bic(d, response, forced, predictors, random)$selected
   }
   reference <- select(prepare(rows))$terms
   refit_bic <- function(terms, d) {

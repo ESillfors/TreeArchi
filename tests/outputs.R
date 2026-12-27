@@ -20,12 +20,11 @@ if (identical(Sys.getenv("NOT_CRAN"), "true")) {
   audit <- file.path(checked$output_root, "audit")
   stopifnot(setequal(list.files(checked$output_root), c("audit", sub("png$", "pdf", expected))),
             setequal(list.files(audit), c("FINAL_MODEL.rds", "MODEL_FIT_AUDIT.csv",
-                    "IMPROVING_CANDIDATES.csv", "BEAM_HISTORY.csv", "selection_history.csv",
-                    "NEAR_BEST_MODELS.csv", "SELECTION_CHECK.txt", "diagnostic_values.csv")),
-            all(c("Search: backward BIC (beam width 1)", "Hierarchy: none") %in%
-                  readLines(file.path(audit, "SELECTION_CHECK.txt"))))
+                    "selection_history.csv", "SELECTION_CHECK.txt", "diagnostic_values.csv")),
+            "Search: backward BIC" %in%
+                  readLines(file.path(audit, "SELECTION_CHECK.txt")))
   info <- read.csv(file.path(plain$output_root, "model_info.csv"))
-  stopifnot(nrow(info) == 3, all(info$logged), all(info$N == n), all(info$hierarchy == "none"))
+  stopifnot(nrow(info) == 3, all(info$logged), all(info$N == n), all(info$search == "backward BIC"))
 
   diagnostic <- read.csv(file.path(audit, "diagnostic_values.csv"))
   stopifnot(isTRUE(all.equal(diagnostic$.stdres, unname(residuals(checked$selected_model, scaled = TRUE)))),

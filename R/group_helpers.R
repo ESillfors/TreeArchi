@@ -27,9 +27,6 @@ group_spec <- function(selected_terms, group_slopes, group_extra_terms) {
   if (anyNA(pos) || any(extra %in% main)) {
     stop("Each group_extra_terms entry must be a square or interaction in selected_terms.")
   }
-  if (!hierarchy_ok(c(group_slopes, extra))) {
-    stop("group_slopes must include the predictor of each group square and both predictors of each group interaction.")
-  }
   list(terms = terms, predictors = predictors, slopes = unique(group_slopes), extra = terms[pos])
 }
 
