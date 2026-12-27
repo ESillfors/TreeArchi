@@ -19,7 +19,10 @@ response <- "projected_area_m2"
 forced <- "tree_vol_m3"
 predictors <- c("tree_height_m", "alpha_volume_m3", "sbd", "csh_raw",
                 "sba_degrees", "ba2", "branch_len")
-setup <- setup_treearchi_data(data_path, root, traits = c(response, forced, predictors),
+traits <- c(response, forced, predictors)
+metric_traits <- setdiff(traits, c("sba_degrees", "ba2"))
+random_intercept <- "genus"
+setup <- setup_treearchi_data(data_path, root, traits = traits, log_vars = metric_traits,
                               id_col = id_col)
 trees <- setup$data
 if (nrow(trees) != 270L) stop("Expected 270 trees in the corrected file.")
@@ -44,7 +47,8 @@ main_fit <- function(vars, folder, path = input) {
   run_treearchi_mlr(
     data_path = path, out_base = file.path(root, folder), id_col = id_col,
     response_var = response, forced_var = forced, predictor_vars = vars,
-    random_effect_var = "genus"
+    random_effect_var = random_intercept,
+    log_vars = intersect(metric_traits, c(response, forced, vars))
   )
 }
 
@@ -58,8 +62,17 @@ write.csv(comparison, file.path(root, "COMPARE_WITH_WITHOUT_CROWN_SIZE.csv"), ro
 plots <- run_treearchi_group_mlr(
   input, file.path(root, "03_plots"), response, "plot", id_col = id_col,
   predictor_vars = c(predictors, forced), selected_terms = main$model_result$selected$terms,
-  group_slopes = c("tree_height_m", "alpha_volume_m3")
+  group_slopes = c("tree_height_m", "alpha_volume_m3"),
+  random_effect_var = random_intercept, log_vars = metric_traits
 )
+
+# Repeat selection on subsets, then separately refit the fixed selected terms.
+stability_dir <- file.path(root, "stability")
+selection <- run_treearchi_subsampling(
+  trees, response, forced, predictors, random_effect_var = random_intercept,
+  log_vars = metric_traits, out_dir = stability_dir
+)
+estimates <- run_treearchi_bootstrap(main, out_dir = stability_dir)
 
 summarize_fit <- function(model, run, terms) {
   data.frame(run = run, n = nobs(model), bic = BIC(model), selected_terms = paste(terms, collapse = " + "))
@@ -102,7 +115,8 @@ if (run_height_dbh) {
   shifts <- run_treearchi_group_mlr(
     group_path, file.path(root, "04_height_dbh"), response, "height_dbh_shift_group",
     id_col = id_col, predictor_vars = c(no_height, forced),
-    selected_terms = reduced$model_result$selected$terms
+    selected_terms = reduced$model_result$selected$terms, random_effect_var = random_intercept,
+    log_vars = setdiff(metric_traits, "tree_height_m")
   )
 }
 writeLines(capture.output(sessionInfo()), file.path(root, "SESSION_INFO.txt"))

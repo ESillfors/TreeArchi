@@ -5,7 +5,7 @@ has been made. The incoming feasibility check can report "New submission".
 
 ## Test coverage
 
-The Windows development checks use R 4.5.1. All six test scripts run with
+The Windows development checks use R 4.5.1. All nine test scripts run with
 `NOT_CRAN=true`. The longer report, mixed-model, resampling and widget
 integration tests are skipped on CRAN. GitHub Actions uses R release on
 Windows, macOS and Linux, plus R-devel on Linux.

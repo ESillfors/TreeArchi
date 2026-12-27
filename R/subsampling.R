@@ -15,6 +15,8 @@
 #' @param out_dir Optional directory for two tables and one PNG.
 #' @return A list with term frequencies, replicate BICs, a frequency plot,
 #'   original row indices for each draw and the full-data selected terms.
+#' @seealso [run_treearchi_bootstrap()] for stability of the estimates
+#'   conditional on the selected terms.
 #' @examples
 #' \donttest{
 #' set.seed(81)

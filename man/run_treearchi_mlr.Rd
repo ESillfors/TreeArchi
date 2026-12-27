@@ -46,11 +46,30 @@ run_treearchi_mlr(
 uses the built-in metric list. Use character(0) to log nothing.}
 }
 \value{
-A list with output paths, analysed data, fitted models, effects,
-diagnostics and plots.
+A list including selected_model, data_used, transforms, diagnostics,
+local_effects, local_effect_lineplots and the output_root directory.
 }
 \description{
 Start with all main effects, squares and pairwise interactions. At each
 step remove the term that lowers BIC most, until no deletion improves it.
 Only the size control is protected.
+}
+\details{
+The model uses complete rows and centres the transformed columns.
+Logged columns with non-positive values are shifted by the absolute
+minimum plus 1e-6. The transformations are recorded in model_info.csv.
+The selected model's intervals do not account for selection uncertainty.
+}
+\examples{
+set.seed(42)
+trees <- data.frame(tls_id = 1:80, size = runif(80, 1, 5), angle = rnorm(80))
+trees$area <- log(trees$size) + trees$angle + rnorm(80)
+path <- tempfile(fileext = ".csv")
+write.csv(trees, path, row.names = FALSE)
+fit <- run_treearchi_mlr(path, tempfile(), "area", "size", "angle",
+                         random_effect_var = NULL, log_vars = "size")
+fit$model_result$selected$terms
+}
+\seealso{
+\code{\link[=run_treearchi_subsampling]{run_treearchi_subsampling()}}, \code{\link[=run_treearchi_bootstrap]{run_treearchi_bootstrap()}}
 }

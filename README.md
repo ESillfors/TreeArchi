@@ -104,7 +104,7 @@ Use these only if the research question requires them: `run_treearchi_sensitivit
 ## Installation
 
 ```r
-# install.packages("remotes")
+if (!requireNamespace("remotes", quietly = TRUE)) install.packages("remotes")
 remotes::install_github("ESillfors/TreeArchi", ref = "TreeArchi-v0.2.0", build_vignettes = TRUE)
 ```
 
@@ -128,7 +128,12 @@ TreeArchi expects a tabular dataset in **CSV** format.
 | `random_effect_var` | Optional random intercept column, defaulting to `genus` | Character or factor |
 | `id_col` | Unique observation identifier | Character or integer |
 
-Rows containing missing values in the selected variables are removed automatically before model fitting.
+The fit uses complete rows for the selected columns. Set `random_effect_var = NULL`
+to fit by ordinary least squares. The four modelling functions read their own
+`log_vars` setting. The default `NULL` uses TreeArchi's metric list.
+Pass column names to override it, or `character(0)` to disable logging.
+To reuse setup choices, pass `intersect(setup$log_vars, c(response, size, predictors))`
+as `log_vars`. Each fit reports both lists.
 
 ---
 
@@ -152,7 +157,7 @@ selected <- fit$model_result$selected$terms
 comparison <- run_treearchi_group_mlr(
   data_path, out_base,
   response_var = "projected_area_m2", group_var = "plot",
-  selected_terms = selected, group_slopes = "tree_vol_m3",
+  predictor_vars = c(size, predictors), selected_terms = selected, group_slopes = size,
   lmh_within_group = FALSE
 )
 comparison$group_tests
@@ -165,6 +170,7 @@ Setting `lmh_within_group = FALSE` uses pooled levels throughout. Differences
 from the equally weighted group mean always use pooled levels. Each table
 flags cells with fewer than three trees. Group tests use Satterthwaite
 F-tests with `lmerTest` and likelihood-ratio tests when it is unavailable.
+Ordinary linear models use partial F-tests.
 
 Group-specific squares and interactions belong in `group_extra_terms`.
 Each must already occur in the selected model.
@@ -203,26 +209,14 @@ The resulting group variable can be used in `run_treearchi_group_mlr()`.
 TreeArchi includes a sensitivity framework for evaluating how trimming selected observations influences local marginal effects and interaction patterns.
 
 ```r
-run_treearchi_sensitivity(
-  data_path = data_path,
-  out_base = out_base,
-  response_var = "projected_area_m2",
-  group_var = "plot",
-  predictor_vars = c(
-    "tree_height_m",
-    "alpha_volume_m3",
-    "csh_raw",
-    "branch_len",
-    "tree_vol_m3"
-  ),
-  selected_terms = selected, group_slopes = "tree_vol_m3",
-  trim_vars = c("branch_len", "csh_raw"),
-  trim_props = c(0, 0.10, 0.20, 0.30),
-  trim_tails = c("lower", "upper"),
-  random_effect_var = "genus",
-  id_col = "tls_id",
-  analysis_tag = "SENSITIVITY"
+sensitivity <- run_treearchi_sensitivity(
+  data_path, out_base, response_var = response, group_var = "plot",
+  predictor_vars = c(size, predictors), selected_terms = selected,
+  group_slopes = size, target_groups = "P1", trim_vars = "tree_height_m",
+  trim_props = c(0, 0.1, 0.2), trim_tails = "upper",
+  run_diagnostics = FALSE, redraw_lineplots = FALSE
 )
+sensitivity$status
 ```
 
 ---
@@ -247,7 +241,8 @@ source("analysis/amazonface_revision.R")
 The script verifies the two corrected heights and the identity of the
 singleton genus, then records the MD5, R session and model input. It fits
 the main model, the same analysis without crown size and a plot comparison.
-`RUN_SUMMARY.csv` records N, BIC and terms. The two sets of local effects
+`RUN_SUMMARY.csv` records N, BIC and terms. The main fit also has subsampling frequencies and bootstrap intervals.
+The two sets of local effects
 are aligned in `COMPARE_WITH_WITHOUT_CROWN_SIZE.csv`.
 
 To compare with the historical model, set `TREEARCHI_MASTER_CSV` to a
@@ -266,7 +261,7 @@ be verified.
 ## Output structure
 
 Each default main run has six files. `model_info.csv` records N, BIC, terms,
-search settings and each variable's transformation. `model_summary.txt`
+the selection method and each variable's transformation. `model_summary.txt`
 and `fixed_effects.csv` describe the fit. `local_effects.csv` and
 `local_effects.png` show local slopes with 95% intervals and cell counts.
 `diagnostics.png` contains four panels. Set `fig_format = "pdf"` for PDF
@@ -274,18 +269,20 @@ figures or `audit = TRUE` to add detailed fit records under `audit/`.
 
 ## Main functions
 
-```r
-run_treearchi_mlr()
-run_treearchi_group_mlr()
-run_treearchi_sensitivity()
-plot_treearchi_sensitivity_gradient()
-make_treearchi_shift_groups()
-collect_treearchi_sensitivity_effects()
-select_treearchi_sensitivity_top_cases()
-select_treearchi_convergence_cases()
-```
+| Purpose | Functions |
+|---|---|
+| Data setup | `setup_treearchi_data()`, `select_treearchi_data()` |
+| Trait selection and size control | `run_treearchi_trait_selection()`, `run_treearchi_decision2()` |
+| Model fitting | `run_treearchi_mlr()` |
+| Selection and estimate stability | `run_treearchi_subsampling()`, `run_treearchi_bootstrap()` |
+| Group comparisons | `run_treearchi_group_mlr()`, `make_treearchi_shift_groups()` |
+| Sensitivity | `run_treearchi_sensitivity()`, `collect_treearchi_sensitivity_effects()` |
+| Sensitivity summaries | `select_treearchi_sensitivity_top_cases()`, `select_treearchi_convergence_cases()` |
+| Sensitivity plots | `plot_treearchi_sensitivity_gradient()`, `redraw_treearchi_sensitivity_lineplots()` |
+| Distribution and PCA plots | `plot_treearchi_distributions()`, `plot_treearchi_pca()`, `plot_treearchi_pca3d()` |
+| Model surfaces | `plot_treearchi_surface3d()`, `plot_treearchi_surfaces3d()` |
 
----
+`run_treearchi_decision1()` remains available for earlier scripts.
 
 ## Status
 

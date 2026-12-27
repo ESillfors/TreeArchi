@@ -91,6 +91,6 @@ d1 <- run_treearchi_trait_selection(setup)
 d1$correlations$pairs
 d1$pca$trait_correlations
 d1$candidates$table
-selected_traits <- d1$candidates$sets[[1]]
+selected_traits <- d1$candidates$retained
 }
 }

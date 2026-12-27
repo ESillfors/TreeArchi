@@ -59,3 +59,7 @@ stability <- run_treearchi_subsampling(d, "y", "x", "z", .1, reps = 2)
 stability$frequencies
 }
 }
+\seealso{
+\code{\link[=run_treearchi_bootstrap]{run_treearchi_bootstrap()}} for stability of the estimates
+conditional on the selected terms.
+}

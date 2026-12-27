@@ -35,6 +35,17 @@
 #' @param redraw_lineplots Logical. If TRUE, redraw sensitivity lineplots after collection.
 #'
 #' @return Invisibly returns a list with run status, top cases, convergence cases, and output paths.
+#' @examples
+#' set.seed(21)
+#' d <- data.frame(tls_id = 1:60, site = rep(c("A", "B"), 30), size = rnorm(60))
+#' d$y <- d$size + rnorm(60)
+#' path <- tempfile(fileext = ".csv")
+#' write.csv(d, path, row.names = FALSE)
+#' s <- run_treearchi_sensitivity(
+#'   path, tempfile(), "y", "site", selected_terms = "size", random_effect_var = NULL,
+#'   trim_vars = "size", trim_tails = "upper", target_groups = "A", trim_props = 0.1,
+#'   run_diagnostics = FALSE, create_summary_outputs = FALSE)
+#' s$status
 #' @export
 run_treearchi_sensitivity <- function(
     data_path,

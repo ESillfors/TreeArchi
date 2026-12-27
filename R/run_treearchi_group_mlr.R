@@ -10,7 +10,7 @@
 #' @param predictor_vars Optional additional predictor columns for matching
 #'   the complete-case sample. The selected main effects are included automatically.
 #' @param selected_terms Required vector of fixed-effect labels from the main
-#'   model or path to its selected_terms.csv.
+#'   model (fit$model_result$selected$terms) or a CSV with a selected_terms column.
 #' @param group_slopes Main effects with group-specific slopes. The default
 #'   includes all selected main effects. Use character(0) for intercepts only.
 #' @param group_extra_terms Selected squares or interactions, without the
@@ -20,8 +20,20 @@
 #'   in relationships with differences in size distributions.
 #' @param make_coef_plot Whether to plot coefficients.
 #' @param make_group_lineplots Whether to draw group-specific effect lines.
+#' @details Linear models use partial F-tests. Mixed models use Satterthwaite
+#'   F-tests with lmerTest or likelihood-ratio tests otherwise.
 #' @return Invisibly, a list with model, formula, data, fixed effects, group
 #'   tests, local effects, pooled group differences and the output directory.
+#' @examples
+#' set.seed(21)
+#' d <- data.frame(tls_id = 1:60, site = rep(c("A", "B"), 30), size = rnorm(60))
+#' d$y <- d$size + rnorm(60)
+#' path <- tempfile(fileext = ".csv")
+#' write.csv(d, path, row.names = FALSE)
+#' g <- run_treearchi_group_mlr(path, tempfile(), "y", "site", selected_terms = "size",
+#'                               random_effect_var = NULL, log_vars = character(),
+#'                               run_diagnostics = FALSE, make_coef_plot = FALSE)
+#' g$group_tests
 #' @export
 run_treearchi_group_mlr <- function(data_path, out_base, response_var, group_var,
                                     predictor_vars = NULL, selected_terms,

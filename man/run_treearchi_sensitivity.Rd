@@ -65,7 +65,7 @@ run_treearchi_sensitivity(
 \item{id_col}{ID column.}
 
 \item{selected_terms}{Required vector of fixed-effect labels from the main
-model or path to its selected_terms.csv.}
+model (fit$model_result$selected$terms) or a CSV with a selected_terms column.}
 
 \item{group_slopes}{Main effects with group-specific slopes. The default
 includes all selected main effects. Use character(0) for intercepts only.}
@@ -106,4 +106,16 @@ reference group profile.
 Every scenario refits the same selected terms and group slopes.
 The collected effects include conditional standard errors, intervals
 and reference values in the original measurement units.
+}
+\examples{
+set.seed(21)
+d <- data.frame(tls_id = 1:60, site = rep(c("A", "B"), 30), size = rnorm(60))
+d$y <- d$size + rnorm(60)
+path <- tempfile(fileext = ".csv")
+write.csv(d, path, row.names = FALSE)
+s <- run_treearchi_sensitivity(
+  path, tempfile(), "y", "site", selected_terms = "size", random_effect_var = NULL,
+  trim_vars = "size", trim_tails = "upper", target_groups = "A", trim_props = 0.1,
+  run_diagnostics = FALSE, create_summary_outputs = FALSE)
+s$status
 }

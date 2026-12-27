@@ -237,7 +237,7 @@ Use these only if the research question requires them: `run_treearchi_sensitivit
 ## Installation
 
 ```{r install, eval=FALSE}
-install.packages("remotes")
+if (!requireNamespace("remotes", quietly = TRUE)) install.packages("remotes")
 
 remotes::install_github(
   "ESillfors/TreeArchi",
@@ -324,7 +324,7 @@ setup <- setup_treearchi_data(
 Select your data and analysis settings through interactive menus.
 
 ```{r interactive, eval=FALSE}
-setup <- select_treearchi_data()
+if (interactive()) setup <- select_treearchi_data()
 ```
 
 **Option C — AmazonFACE preset**
@@ -343,7 +343,10 @@ setup <- setup_treearchi_data(
 Natural logs can make allometric relationships between positive metric
 traits easier to see. Angles and ratios may be more informative on their
 original scale. **Your original data remain unchanged.** Setup records
-which transformations to apply during analysis.
+the transformations for Decision 1. Models use their own `log_vars`.
+For a custom list, pass the same names to fitting and subsampling,
+restricted to the variables in the model. The default `NULL` uses the
+built-in metric list and `character(0)` leaves all variables unlogged.
 
 ### Check your data
 
@@ -446,8 +449,9 @@ run_treearchi_decision2(setup, "tree_vol_m3", c("tree_height_m", "alpha_volume_m
 
 ### Fit and select
 
-Use the same synthetic CSV and output folder as in Decision 1. This small
-example keeps one search path at each step. Only tree volume is protected.
+Use the same synthetic CSV and output folder as in Decision 1. Only tree
+volume is protected. The default random intercept is genus. To fit an
+ordinary linear model, set `random_effect_var = NULL`.
 
 ```{r fit-main, warning=FALSE}
 predictors <- c("tree_height_m", "csh_raw", "alpha_volume_m3")
@@ -479,6 +483,10 @@ fit$diagnostics$p_combined
 ```
 
 </div>
+
+Subsampling repeats selection without replacement. Bootstrap resamples
+trees with replacement and refits the same selected terms. Its 95% and
+99% intervals use the same 2,000 draws and are conditional on selection.
 
 ### Interpret local effects
 

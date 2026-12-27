@@ -37,7 +37,7 @@ run_treearchi_group_mlr(
 the complete-case sample. The selected main effects are included automatically.}
 
 \item{selected_terms}{Required vector of fixed-effect labels from the main
-model or path to its selected_terms.csv.}
+model (fit$model_result$selected$terms) or a CSV with a selected_terms column.}
 
 \item{group_reference}{Reference group used in group MLR models.}
 
@@ -76,4 +76,19 @@ group interactions. No model selection is performed. Group differences
 use pooled tertile means and the unweighted mean of the groups.
 Intervals are conditional on selection. A cell with fewer than three
 observations is marked as extrapolation.
+}
+\details{
+Linear models use partial F-tests. Mixed models use Satterthwaite
+F-tests with lmerTest or likelihood-ratio tests otherwise.
+}
+\examples{
+set.seed(21)
+d <- data.frame(tls_id = 1:60, site = rep(c("A", "B"), 30), size = rnorm(60))
+d$y <- d$size + rnorm(60)
+path <- tempfile(fileext = ".csv")
+write.csv(d, path, row.names = FALSE)
+g <- run_treearchi_group_mlr(path, tempfile(), "y", "site", selected_terms = "size",
+                              random_effect_var = NULL, log_vars = character(),
+                              run_diagnostics = FALSE, make_coef_plot = FALSE)
+g$group_tests
 }
