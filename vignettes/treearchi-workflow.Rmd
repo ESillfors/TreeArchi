@@ -12,11 +12,15 @@ vignette: >
 
 <style>
 body {
+  display: flex; flex-direction: column;
   max-width: 930px; margin: 0 auto; padding: 38px 28px 72px;
   color: #273549; font: 17px/1.6 "Segoe UI", "Helvetica Neue", Arial, sans-serif;
   border-top: 5px solid #8B2364; background: white;
 }
 body p, body li { max-width: 82ch; }
+body > .brand { order: -1; align-self: center; margin: 0 0 18px; }
+body img { max-width: 100%; height: auto; }
+body > p[align="center"] { max-width: 100%; }
 h1.title, h2, h3 { color: #1D2B42; font-weight: 650; line-height: 1.24; border: 0; }
 h1.title { font-size: clamp(29px, 4vw, 40px); margin: 0 0 23px; letter-spacing: -.8px; }
 h2 { font-size: 26px; border-top: 1px solid #DCE1EB; padding-top: 26px; margin: 40px 0 14px; }
@@ -126,12 +130,109 @@ out_base <- tempfile()
 write.csv(example, data_path, row.names = FALSE)
 ```
 
+<p align="center" class="brand">
+  <img src="../man/figures/logo.png" width="360" alt="TreeArchi logo">
+</p>
+
 TreeArchi provides a framework for exploring relationships between tree
 architectural traits through a series of analytical decisions, combining
 statistical results with biological knowledge.
 
 This guide demonstrates the workflow using a synthetic dataset of
 `r nrow(example)` trees.
+
+<p align="center">
+  <img src="../man/figures/TreeArchi_workflow.png" width="100%" alt="TreeArchi workflow from a tree trait CSV through trait selection and size control, model evaluation and interpretation, with optional group and sensitivity analyses">
+</p>
+
+## Three stages, three decisions
+
+**Start.** Prepare one CSV file: one row per tree, one column per trait. Include
+a tree identifier (`tls_id`) and, if used, a grouping column such as `genus`.
+
+```r
+library(TreeArchi)
+
+data_path <- "my_trees.csv"
+out_base  <- "results"
+
+response <- "projected_area_m2"
+traits <- c(response, "tree_vol_m3", "dbh_m", "tree_height_m",
+            "alpha_volume_m3", "csh_raw", "branch_len", "sba_degrees")
+metric_traits <- setdiff(traits, "sba_degrees")   # angles and ratios are not logged
+
+setup <- setup_treearchi_data(data_path, out_base, traits = traits,
+                              log_vars = metric_traits)
+```
+
+### Stage 1: Trait selection and size control
+
+**Decision 1: Which traits to include?** Start with one response and a broad set
+of biologically relevant predictors. Open `Decision_1.pdf`.
+
+- Density plot: log-transform the response if it is skewed.
+- Correlation matrix: if two predictors are almost linearly related, keep only
+  one, unless there is a biological reason for both.
+- Trait formulas: if one trait is calculated from two others, leave one of the
+  three out.
+
+```r
+run_treearchi_trait_selection(setup, response = response)
+predictors <- c("tree_height_m", "csh_raw", "sba_degrees")
+```
+
+**Decision 2: Which size control?** Overall tree size is always kept: tree volume,
+DBH or AGB. To study fine-scale variation among crowns of equal size, add alpha
+volume or total branch length to `predictors`.
+
+```r
+size <- "tree_vol_m3"
+run_treearchi_decision2(setup, size)
+```
+
+### Stage 2: Model selection and evaluation
+
+Quadratic terms and pairwise interactions are added automatically, and BIC drops
+the unsupported terms.
+
+```r
+fit <- run_treearchi_mlr(data_path, out_base,
+                         response_var = response,
+                         forced_var = size,
+                         predictor_vars = predictors,
+                         random_effect_var = "genus")
+```
+
+**Decision 3: Is the model adequate?**
+
+- Residual plot: no pattern.
+- Q-Q plot: points follow the line.
+- Leverage plot: check the effect of dominant trees.
+- Subsampling: the same terms are kept.
+- Bootstrap: the estimates stay similar.
+
+```r
+fit$diagnostics$p_combined
+run_treearchi_subsampling(setup$data, response, size, predictors)
+run_treearchi_bootstrap(fit)
+```
+
+If the model is not adequate, change `predictors` and run it again.
+
+### Stage 3: Interpretation
+
+Effects of logged traits are read as % changes, and effects of angles and ratios
+per original unit. The estimates describe associations, not causes.
+
+```r
+fit$local_effects
+fit$local_effect_lineplots
+```
+
+### Optional
+
+Use these only if the research question requires them: `run_treearchi_sensitivity()`,
+`run_treearchi_group_mlr()` and `piecewiseSEM::psem()`.
 
 ## Installation
 

@@ -1,34 +1,105 @@
-<p align="center">
-  <img src="man/figures/logo.png" width="450">
+<p align="center" class="brand">
+  <img src="man/figures/logo.png" width="360" alt="TreeArchi logo">
 </p>
 
 # TreeArchi
 
-TreeArchi is an R package for analysing tree architectural trait relationships using size-controlled linear mixed-effects models.
+TreeArchi is an R package for studying how tree architectural traits vary
+at a given tree size. It fits linear models with an optional random
+intercept and estimates how the relationships change across trait values.
 
-The package provides a reproducible workflow for model fitting, backward BIC selection, nonlinear and interaction modelling, local marginal effect estimation, diagnostic evaluation, and publication-ready visualisations.
+<p align="center">
+  <img src="man/figures/TreeArchi_workflow.png" width="100%" alt="TreeArchi workflow from a tree trait CSV through trait selection and size control, model evaluation and interpretation, with optional group and sensitivity analyses">
+</p>
 
-TreeArchi was developed for terrestrial laser scanning (TLS)-derived tree architectural traits, but the workflow can be applied to other datasets containing continuous structural variables.
+## Three stages, three decisions
 
----
+**Start.** Prepare one CSV file: one row per tree, one column per trait. Include
+a tree identifier (`tls_id`) and, if used, a grouping column such as `genus`.
 
-## Features
+```r
+library(TreeArchi)
 
-- Joint exploration of trait distributions, correlations and PCA
-- Size-controlled linear mixed-effects models
-- Backward BIC with a fixed size control
-- Quadratic effects
-- Two-way interaction effects
-- Local marginal effect estimation
-- Stability under repeated subsampling
-- Extended model diagnostics
-- Local effect lineplots
-- Group-specific analyses
-- Height–DBH shift grouping
-- Sensitivity analyses
-- Organized output folders
+data_path <- "my_trees.csv"
+out_base  <- "results"
 
----
+response <- "projected_area_m2"
+traits <- c(response, "tree_vol_m3", "dbh_m", "tree_height_m",
+            "alpha_volume_m3", "csh_raw", "branch_len", "sba_degrees")
+metric_traits <- setdiff(traits, "sba_degrees")   # angles and ratios are not logged
+
+setup <- setup_treearchi_data(data_path, out_base, traits = traits,
+                              log_vars = metric_traits)
+```
+
+### Stage 1: Trait selection and size control
+
+**Decision 1: Which traits to include?** Start with one response and a broad set
+of biologically relevant predictors. Open `Decision_1.pdf`.
+
+- Density plot: log-transform the response if it is skewed.
+- Correlation matrix: if two predictors are almost linearly related, keep only
+  one, unless there is a biological reason for both.
+- Trait formulas: if one trait is calculated from two others, leave one of the
+  three out.
+
+```r
+run_treearchi_trait_selection(setup, response = response)
+predictors <- c("tree_height_m", "csh_raw", "sba_degrees")
+```
+
+**Decision 2: Which size control?** Overall tree size is always kept: tree volume,
+DBH or AGB. To study fine-scale variation among crowns of equal size, add alpha
+volume or total branch length to `predictors`.
+
+```r
+size <- "tree_vol_m3"
+run_treearchi_decision2(setup, size)
+```
+
+### Stage 2: Model selection and evaluation
+
+Quadratic terms and pairwise interactions are added automatically, and BIC drops
+the unsupported terms.
+
+```r
+fit <- run_treearchi_mlr(data_path, out_base,
+                         response_var = response,
+                         forced_var = size,
+                         predictor_vars = predictors,
+                         random_effect_var = "genus")
+```
+
+**Decision 3: Is the model adequate?**
+
+- Residual plot: no pattern.
+- Q-Q plot: points follow the line.
+- Leverage plot: check the effect of dominant trees.
+- Subsampling: the same terms are kept.
+- Bootstrap: the estimates stay similar.
+
+```r
+fit$diagnostics$p_combined
+run_treearchi_subsampling(setup$data, response, size, predictors)
+run_treearchi_bootstrap(fit)
+```
+
+If the model is not adequate, change `predictors` and run it again.
+
+### Stage 3: Interpretation
+
+Effects of logged traits are read as % changes, and effects of angles and ratios
+per original unit. The estimates describe associations, not causes.
+
+```r
+fit$local_effects
+fit$local_effect_lineplots
+```
+
+### Optional
+
+Use these only if the research question requires them: `run_treearchi_sensitivity()`,
+`run_treearchi_group_mlr()` and `piecewiseSEM::psem()`.
 
 ## Installation
 
@@ -45,145 +116,31 @@ TreeArchi expects a tabular dataset in **CSV** format.
 
 - Both **comma-separated (`.csv`)** and **semicolon-separated (`;`)** CSV files are supported. The separator is detected automatically.
 - The first row must contain column names.
-- Each row represents one observation (e.g. one tree).
+- The column names must match the argument values exactly.
 
-### Required variables for modelling
+### Model columns
 
 | Argument | Description | Expected type |
 |----------|-------------|---------------|
 | `response_var` | Response variable | Numeric |
 | `forced_var` | Predictor that is always retained in the model | Numeric |
 | `predictor_vars` | Candidate predictor variables | Numeric |
-| `random_effect_var` | Grouping variable for the random effect | Character or factor |
+| `random_effect_var` | Optional random intercept column, defaulting to `genus` | Character or factor |
 | `id_col` | Unique observation identifier | Character or integer |
-
-TreeArchi does **not** require predefined trait names. The variables supplied to `response_var`, `forced_var`, `predictor_vars`, `random_effect_var`, and `id_col` can have any names, provided they match the corresponding column names in the input dataset exactly.
 
 Rows containing missing values in the selected variables are removed automatically before model fitting.
 
 ---
 
-## Data setup
+### Setup options
 
-Optional setup validates a comma or semicolon CSV and saves the command,
-data and summaries in a new folder under `out_base`. Use a single point or
-comma as the decimal separator. Quote decimal commas in comma-separated files.
-Thousands separators are unsupported.
-
-```r
-library(TreeArchi)
-data_path <- "path/to/your/data.csv"
-out_base <- "path/to/output/folder"
-setup <- setup_treearchi_data(
-  data_path, out_base,
-  traits = c("projected_area_m2", "tree_vol_m3", "tree_height_m",
-             "alpha_volume_m3", "csh_raw", "branch_len"),
-  log_vars = c("projected_area_m2", "tree_vol_m3", "tree_height_m",
-               "alpha_volume_m3", "csh_raw", "branch_len"),
-  labels = c(projected_area_m2 = "Projected crown area (m²)",
-             tree_vol_m3 = "Tree volume (m³)", tree_height_m = "Tree height (m)",
-             alpha_volume_m3 = "Alpha volume (m³)", csh_raw = "Crown start height (m)",
-             branch_len = "Total branch length (m)"),
-  id_col = "tls_id"
-)
-
-catalogue <- setup_treearchi_data(data_path, out_base, preset = "amazonface")
-selected <- setup_treearchi_data(
-  data_path, out_base, preset = "amazonface",
-  traits = c("dbh_m", "tree_height_m", "tree_vol_m3", "sba_degrees")
-)
-
-if (interactive()) setup <- select_treearchi_data()
-```
-
-Manual traits default to their column names and no logs. Partial named labels
-override individual defaults. Pass `labels = NULL` or `log_vars = NULL` to
-disable preset labels or logs. Existing models read the CSV independently and ignore setup log settings.
-They use `metric_vars_allow` and may shift non-positive values before taking logs.
-Setup rejects these values for log traits and retains incomplete rows.
-
-To install the development guide and open it, run
+Use a point or comma as the decimal separator. Quote decimal commas in
+comma-separated files. Thousands separators are unsupported. For interactive
+selection, preset labels or alternative trait sets, see the installed guide.
 
 ```r
-remotes::install_github(
-  "ESillfors/TreeArchi",
-  ref = "TreeArchi-v0.2.0",
-  build_vignettes = TRUE
-)
 vignette("treearchi-workflow", package = "TreeArchi")
 ```
-
-## Decision 1 — data overview and trait selection
-
-```r
-d1 <- run_treearchi_trait_selection(setup, response = "projected_area_m2")
-d1$candidates$table
-```
-
-`Decision_1.pdf` shows response densities, correlations on the analysis
-scale, PCA bars and circles up to 80% cumulative variance, and the proposed
-starting set. Set `pca_traits`, `density_traits` or `pca_cumulative` to change
-the views. Additional plots are available with `plot_treearchi_distributions()`,
-`plot_treearchi_pca()` and `plot_treearchi_pca3d()`.
-
-Keep a broad starting set. Declare calculations with `derived_from`.
-Exact linear dependencies and known calculations restrict the starting set.
-Correlation strength alone does not. The AmazonFACE preset gives priority
-to height and crown start over crown depth if all three are present.
-Review the choice with your biological knowledge. To repeat the analysis,
-pass a revised vector of traits including the response to the same setup.
-
-## Decision 2 — size controls
-
-```r
-run_treearchi_decision2(setup, "tree_vol_m3", c("tree_height_m", "alpha_volume_m3"))
-```
-
-The one-page PDF records the size control and candidate dimensions.
-Selection determines which candidates remain in the final model.
-
-## Basic workflow
-
-Before running the analysis, you normally only need to modify the following arguments:
-
-- `data_path`
-- `out_base`
-- `response_var`
-- `forced_var`
-- `predictor_vars`
-
-The remaining arguments have sensible default values but can be changed if required. For example, the default random effect is `genus`, but any grouping variable can be supplied through `random_effect_var`. Likewise, the default observation ID is `tls_id`, but any unique identifier column can be used via `id_col`.
-
-```r
-library(TreeArchi)
-
-data_path <- "path/to/your/data.csv"
-out_base  <- "path/to/output/folder"
-
-res <- run_treearchi_mlr(
-  data_path = data_path,
-  out_base = out_base,
-  response_var = "projected_area_m2",
-  forced_var = "tree_vol_m3",
-  predictor_vars = c(
-    "tree_height_m",
-    "alpha_volume_m3",
-    "csh_raw",
-    "branch_len"
-  ),
-  random_effect_var = "genus",
-  id_col = "tls_id",
-  analysis_tag = "BASIC_MLR"
-)
-```
-
-The search drops the term whose removal reduces BIC most, until
-no further reduction is possible. Only the forced size term must remain.
-Intervals and p-values are conditional on the selected model.
-
-Use `run_treearchi_subsampling()` to repeat selection on random subsets.
-Each draw compares three refits on the same observations. See
-`?plot_treearchi_surface3d` for interactive prediction and effect views.
 
 ## Group comparison
 
@@ -191,7 +148,7 @@ Use the selected terms from the main fit. Group comparisons refit those terms wi
 example allows the forced size slope to vary across plots.
 
 ```r
-selected <- res$model_result$selected$terms
+selected <- fit$model_result$selected$terms
 comparison <- run_treearchi_group_mlr(
   data_path, out_base,
   response_var = "projected_area_m2", group_var = "plot",
@@ -219,7 +176,7 @@ Each must already occur in the selected model.
 TreeArchi can classify trees according to whether they are shorter or taller than expected for their DBH.
 
 ```r
-dat <- read.csv("path/to/your/data.csv")
+dat <- read.csv(data_path)
 
 dat <- make_treearchi_shift_groups(
   dat,
