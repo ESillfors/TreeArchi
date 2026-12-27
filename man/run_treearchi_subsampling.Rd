@@ -14,7 +14,8 @@ run_treearchi_subsampling(
   seed = 1,
   by_group = NULL,
   random_effect_var = "genus",
-  out_dir = NULL
+  out_dir = NULL,
+  log_vars = NULL
 )
 }
 \arguments{
@@ -35,6 +36,9 @@ run_treearchi_subsampling(
 \item{random_effect_var}{Random intercept column. Use NULL for ordinary least squares with stats::lm().}
 
 \item{out_dir}{Optional directory for two tables and one PNG.}
+
+\item{log_vars}{Response and predictor names to log before centring. NULL
+uses the built-in metric list. Use character(0) to log nothing.}
 }
 \value{
 A list with term frequencies, replicate BICs, a frequency plot,

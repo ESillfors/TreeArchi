@@ -27,7 +27,7 @@
 run_treearchi_subsampling <- function(data, response, forced, predictors,
                                       drop_shares = c(.10, .20, .30, .40), reps = 20, seed = 1,
                                       by_group = NULL, random_effect_var = "genus",
-                                      out_dir = NULL) {
+                                      out_dir = NULL, log_vars = NULL) {
   if (is.character(data) && length(data) == 1L) data <- read_messy_csv(data)
   vars <- union(predictors, forced)
   required <- unique(c(response, vars, random_effect_var, by_group))
@@ -50,9 +50,10 @@ run_treearchi_subsampling <- function(data, response, forced, predictors,
          " (full model parameter count + 20), found ", min(counts), ".")
   }
 
+  log_vars <- model_log_vars(unique(c(response, vars)), log_vars)
   random <- random_intercept(random_effect_var)
   prepare <- function(i) {
-    sub <- prepare_model_data(data[i, , drop = FALSE], response, vars)
+    sub <- prepare_model_data(data[i, , drop = FALSE], response, vars, log_vars = log_vars)
     if (!is.null(random_effect_var)) sub[[random_effect_var]] <- data[[random_effect_var]][i]
     sub
   }

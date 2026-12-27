@@ -1,8 +1,22 @@
+# Resolve the transformation once, even when fitting many subsamples.
+model_log_vars <- function(vars, log_vars) {
+  if (is.null(log_vars)) log_vars <- intersect(vars, metric_vars_allow)
+  if (!is.character(log_vars) || anyNA(log_vars) || !all(log_vars %in% vars)) {
+    stop("Use NULL or a character vector of model variables for log_vars.")
+  }
+  show_vars <- function(x) if (length(x)) paste(x, collapse = ", ") else "none"
+  message("Logged: ", show_vars(intersect(vars, log_vars)),
+          "\nNot logged: ", show_vars(setdiff(vars, log_vars)))
+  unique(log_vars)
+}
+
 # Retain the exact shifts and centres used for back-transforming reference values.
-prepare_model_data <- function(df, response, predictors, center_response = TRUE) {
+prepare_model_data <- function(df, response, predictors, center_response = TRUE,
+                               log_vars = NULL) {
   vars <- unique(c(response, predictors))
+  if (is.null(log_vars)) log_vars <- metric_vars_allow
   dat <- df[, vars, drop = FALSE]
-  info <- data.frame(variable = vars, logged = vars %in% metric_vars_allow,
+  info <- data.frame(variable = vars, logged = vars %in% log_vars,
                      shift = 0, centre = 0)
   for (i in seq_along(vars)) {
     v <- vars[i]

@@ -118,8 +118,11 @@ group_effect_tables <- function(model, dat, terms, group_var, lmh_within_group) 
   effects$focal_clean <- short_pretty(effects$focal_pretty)
   effects$partner_clean <- short_pretty(effects$partner_pretty)
   effects$group_label <- paste(group_var, effects$group_level)
-  effects$approx_pct <- 100 * effects$local_beta
-  effects$exact_pct <- 100 * expm1(effects$local_beta)
+  response <- all.vars(stats::formula(model))[1]
+  tr <- attr(dat, "transforms")
+  logged_response <- response %in% tr$variable[tr$logged]
+  effects$approx_pct <- if (logged_response) 100 * effects$local_beta else NA_real_
+  effects$exact_pct <- if (logged_response) 100 * expm1(effects$local_beta) else NA_real_
   list(local = effects, differences = dplyr::bind_rows(differences))
 }
 

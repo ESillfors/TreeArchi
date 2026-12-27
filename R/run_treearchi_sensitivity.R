@@ -20,6 +20,8 @@
 #' @param make_convergence_ranking Logical. If TRUE, run convergence ranking after collecting local effects.
 #' @param convergence_top_n Number of top convergence cases per interaction.
 #' @param random_effect_var Random intercept column. Use NULL for ordinary least squares with stats::lm().
+#' @param log_vars Response and predictor names to log before centring. NULL
+#'   uses the built-in metric list. Use character(0) to log nothing.
 #' @param id_col ID column.
 #' @inheritParams run_treearchi_group_mlr
 #' @details Every scenario refits the same selected terms and group slopes.
@@ -59,7 +61,8 @@ run_treearchi_sensitivity <- function(
     output_level = c("focused", "full"),
     top_n = 5,
     create_summary_outputs = TRUE,
-    redraw_lineplots = TRUE
+    redraw_lineplots = TRUE,
+    log_vars = NULL
 ) {
 
   output_level <- match.arg(output_level)
@@ -279,6 +282,7 @@ run_treearchi_sensitivity <- function(
                 predictor_vars = predictor_vars,
                 group_reference = group_reference,
                 random_effect_var = random_effect_var,
+                log_vars = log_vars,
                 id_col = id_col,
                 selected_terms = selected_terms, group_slopes = group_slopes,
                 group_extra_terms = group_extra_terms, lmh_within_group = lmh_within_group,

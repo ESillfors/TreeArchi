@@ -15,7 +15,8 @@ run_treearchi_mlr(
   analysis_tag = "TREEARCHI_MLR",
   audit = FALSE,
   fig_format = c("png", "pdf"),
-  label_n = 5
+  label_n = 5,
+  log_vars = NULL
 )
 }
 \arguments{
@@ -40,6 +41,9 @@ run_treearchi_mlr(
 \item{fig_format}{Save both figures as PNG (default) or PDF.}
 
 \item{label_n}{Number of observations to label in diagnostics.}
+
+\item{log_vars}{Response and predictor names to log before centring. NULL
+uses the built-in metric list. Use character(0) to log nothing.}
 }
 \value{
 A list with output paths, analysed data, fitted models, effects,

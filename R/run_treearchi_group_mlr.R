@@ -29,7 +29,8 @@ run_treearchi_group_mlr <- function(data_path, out_base, response_var, group_var
                                     id_col = "tls_id", group_slopes = NULL,
                                     group_extra_terms = character(), lmh_within_group = TRUE,
                                     analysis_tag = "GROUP_MLR", run_diagnostics = TRUE,
-                                    make_coef_plot = TRUE, make_group_lineplots = TRUE) {
+                                    make_coef_plot = TRUE, make_group_lineplots = TRUE,
+                                    log_vars = NULL) {
   spec <- group_spec(selected_terms, group_slopes, group_extra_terms)
   if (!is.logical(lmh_within_group) || length(lmh_within_group) != 1L || is.na(lmh_within_group)) {
     stop("lmh_within_group must be TRUE or FALSE.")
@@ -45,7 +46,8 @@ run_treearchi_group_mlr <- function(data_path, out_base, response_var, group_var
   if (nlevels(groups) < 2L) stop("Group comparisons require at least two observed groups.")
   if (!is.null(group_reference)) groups <- stats::relevel(groups, ref = as.character(group_reference))
   stats::contrasts(groups) <- stats::contr.treatment(levels(groups))
-  dat <- prepare_model_data(raw, response_var, predictors, center_response = FALSE)
+  log_vars <- model_log_vars(unique(c(response_var, predictors)), log_vars)
+  dat <- prepare_model_data(raw, response_var, predictors, center_response = FALSE, log_vars = log_vars)
   dat[[group_var]] <- groups
   if (!is.null(random_effect_var)) dat[[random_effect_var]] <- factor(raw[[random_effect_var]])
   dat[[id_col]] <- raw[[id_col]]

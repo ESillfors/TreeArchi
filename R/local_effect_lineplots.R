@@ -29,6 +29,8 @@ local_effect_panels <- function(effects, transforms, response) {
       "Local elasticity (unitless)"
     } else if (response %in% logged) {
       "Change in ln(response) per unit of focal"
+    } else if (d$focal_var[1] %in% logged) {
+      "Change in response per unit of ln(focal)"
     } else "Change in response per unit of focal"
     dodge <- ggplot2::position_dodge(width = .36)
     ggplot2::ggplot(d, ggplot2::aes(.data$focal_class, .data$local_beta,

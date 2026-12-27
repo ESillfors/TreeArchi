@@ -20,7 +20,8 @@ run_treearchi_group_mlr(
   analysis_tag = "GROUP_MLR",
   run_diagnostics = TRUE,
   make_coef_plot = TRUE,
-  make_group_lineplots = TRUE
+  make_group_lineplots = TRUE,
+  log_vars = NULL
 )
 }
 \arguments{
@@ -61,6 +62,9 @@ in relationships with differences in size distributions.}
 \item{make_coef_plot}{Whether to plot coefficients.}
 
 \item{make_group_lineplots}{Whether to draw group-specific effect lines.}
+
+\item{log_vars}{Response and predictor names to log before centring. NULL
+uses the built-in metric list. Use character(0) to log nothing.}
 }
 \value{
 Invisibly, a list with model, formula, data, fixed effects, group

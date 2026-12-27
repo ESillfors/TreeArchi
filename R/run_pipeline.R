@@ -20,7 +20,7 @@ run_treearchi_mlr <- function(data_path,
                               id_col = "tls_id",
                               analysis_tag = "TREEARCHI_MLR",
                               audit = FALSE, fig_format = c("png", "pdf"),
-                              label_n = 5) {
+                              label_n = 5, log_vars = NULL) {
 
   fig_format <- match.arg(fig_format)
   if (!is.logical(audit) || length(audit) != 1L || is.na(audit)) stop("Set audit to TRUE or FALSE.")
@@ -52,7 +52,8 @@ run_treearchi_mlr <- function(data_path,
   dat_model <- prepare_model_data(
     df = dat0,
     response = response_var,
-    predictors = unique(c(forced_var, predictor_vars))
+    predictors = unique(c(forced_var, predictor_vars)),
+    log_vars = model_log_vars(unique(c(response_var, forced_var, predictor_vars)), log_vars)
   )
 
   if (!is.null(random_effect_var)) dat_model[[random_effect_var]] <- dat0[[random_effect_var]]

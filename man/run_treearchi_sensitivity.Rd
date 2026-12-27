@@ -29,7 +29,8 @@ run_treearchi_sensitivity(
   output_level = c("focused", "full"),
   top_n = 5,
   create_summary_outputs = TRUE,
-  redraw_lineplots = TRUE
+  redraw_lineplots = TRUE,
+  log_vars = NULL
 )
 }
 \arguments{
@@ -87,6 +88,9 @@ in relationships with differences in size distributions.}
 \item{create_summary_outputs}{Logical. If TRUE, collect effects and create top-case tables.}
 
 \item{redraw_lineplots}{Logical. If TRUE, redraw sensitivity lineplots after collection.}
+
+\item{log_vars}{Response and predictor names to log before centring. NULL
+uses the built-in metric list. Use character(0) to log nothing.}
 }
 \value{
 Invisibly returns a list with run status, top cases, convergence cases, and output paths.
