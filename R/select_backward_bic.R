@@ -12,7 +12,7 @@ select_backward_bic <- function(dat, resp, forced, candidates, rand_terms,
     fit_warnings <- character()
     err <- NULL
     fit <- tryCatch(withCallingHandlers(
-      suppressMessages(fit_lmer(make_formula(resp, z, rand_terms), dat,
+      suppressMessages(fit_model(make_formula(resp, z, rand_terms), dat,
                                 inference = FALSE, na_action = stats::na.fail)),
       warning = function(w) {
         fit_warnings <<- c(fit_warnings, conditionMessage(w))
@@ -23,19 +23,22 @@ select_backward_bic <- function(dat, resp, forced, candidates, rand_terms,
     singular <- NA
     details <- c(err, fit_warnings)
     if (!is.null(fit)) {
-      singular <- lme4::isSingular(fit)
-      conv <- fit@optinfo$conv
-      conv_messages <- as.character(unlist(conv$lme4$messages))
-      # A zero random-effect variance is reported, not silently discarded.
-      non_singular_messages <- conv_messages[!grepl("boundary \\(singular\\) fit", conv_messages, ignore.case = TRUE)]
-      opt_ok <- is.null(conv$opt) || all(conv$opt == 0)
-      lme4_code_ok <- is.null(conv$lme4$code) || all(conv$lme4$code == 0) ||
-        (singular && length(conv_messages) > 0L && length(non_singular_messages) == 0L)
-      rank_ok <- is.null(attr(lme4::getME(fit, "X"), "col.dropped"))
-      details <- c(details, conv_messages)
+      converged <- TRUE
+      if (inherits(fit, "merMod")) {
+        singular <- lme4::isSingular(fit)
+        conv <- fit@optinfo$conv
+        conv_messages <- as.character(unlist(conv$lme4$messages))
+        # A zero random-effect variance is reported, not silently discarded.
+        non_singular_messages <- conv_messages[!grepl("boundary \\(singular\\) fit", conv_messages, ignore.case = TRUE)]
+        opt_ok <- is.null(conv$opt) || all(conv$opt == 0)
+        lme4_code_ok <- is.null(conv$lme4$code) || all(conv$lme4$code == 0) ||
+          (singular && length(conv_messages) > 0L && length(non_singular_messages) == 0L)
+        details <- c(details, conv_messages)
+        converged <- opt_ok && lme4_code_ok && !length(non_singular_messages)
+      }
       status <- if (stats::nobs(fit) != nrow(dat)) "different_N"
-        else if (!rank_ok) "rank_deficient"
-        else if (!opt_ok || !lme4_code_ok || length(non_singular_messages) > 0L) "nonconverged"
+        else if (rank_deficient(fit)) "rank_deficient"
+        else if (!converged) "nonconverged"
         else "ok"
       if (identical(status, "ok")) {
         bic <- stats::BIC(fit)
@@ -79,14 +82,15 @@ select_backward_bic <- function(dat, resp, forced, candidates, rand_terms,
   }
 
   # Refit for inference only after selection; search and final fit both use ML.
-  final_model <- fit_lmer(make_formula(resp, active, rand_terms), dat,
+  final_model <- fit_model(make_formula(resp, active, rand_terms), dat,
                           inference = inference, na_action = stats::na.fail)
   final_terms <- attr(stats::terms(fixed_formula(stats::formula(final_model))), "term.labels")
   # R may reverse an interaction after a parent is removed.
   stopifnot(setequal(term_keys(final_terms), term_keys(active)), all(forced %in% final_terms),
             stats::nobs(final_model) == nrow(dat),
             isTRUE(all.equal(stats::BIC(final_model), best, tolerance = 1e-6)))
-  if (lme4::isSingular(final_model)) {
+  singular <- if (inherits(final_model, "merMod")) lme4::isSingular(final_model) else NA
+  if (isTRUE(singular)) {
     warning("Selected model is singular; inspect the random-effect specification before interpretation.")
   }
 
@@ -104,14 +108,14 @@ select_backward_bic <- function(dat, resp, forced, candidates, rand_terms,
       paste("BIC:", stats::BIC(final_model)),
       paste("Forced:", paste(forced, collapse = ", ")),
       paste("Search:", search),
-      paste("Singular:", lme4::isSingular(final_model)),
+      if (!is.na(singular)) paste("Singular:", singular),
       "Intervals and p-values from the final fit are conditional on model selection.",
-      utils::capture.output(final_model@optinfo$conv)),
+      if (inherits(final_model, "merMod")) utils::capture.output(final_model@optinfo$conv)),
       file.path(out_dir, "SELECTION_CHECK.txt"))
   }
 
   list(model = final_model, terms = final_terms, history = history,
        BIC = stats::BIC(final_model), unique_fits = length(audit),
-       failed_fits = n_failed, singular = lme4::isSingular(final_model),
+       failed_fits = n_failed, singular = singular,
        search = search)
 }

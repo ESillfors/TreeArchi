@@ -19,7 +19,7 @@
 #' @param reference_group One or more reference groups used for convergence ranking.
 #' @param make_convergence_ranking Logical. If TRUE, run convergence ranking after collecting local effects.
 #' @param convergence_top_n Number of top convergence cases per interaction.
-#' @param random_effect_var Random effect variable.
+#' @param random_effect_var Random intercept column. Use NULL for ordinary least squares with stats::lm().
 #' @param id_col ID column.
 #' @inheritParams run_treearchi_group_mlr
 #' @details Every scenario refits the same selected terms and group slopes.
@@ -146,7 +146,7 @@ run_treearchi_sensitivity <- function(
       paste0("Convergence ranking: ", make_convergence_ranking),
       paste0("Convergence reference group(s): ", ifelse(is.null(reference_group), "none", paste(reference_group, collapse = ", "))),
       paste0("Convergence top n: ", convergence_top_n),
-      paste0("Random effect variable: ", random_effect_var),
+      paste0("Random effect variable: ", if (is.null(random_effect_var)) "none" else random_effect_var),
       paste0("ID column: ", id_col),
       paste("Selected terms", paste(spec$terms, collapse = ", ")),
       paste("Group slopes", paste(spec$slopes, collapse = ", ")),

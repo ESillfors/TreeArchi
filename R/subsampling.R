@@ -3,7 +3,7 @@
 #' Draw trees without replacement, optionally within strata. For each draw,
 #' repeat the main model's transformations and selection and compare BIC with
 #' two models refitted on the very same rows. The guard counts the intercept,
-#' every full-model term and the random-intercept and residual variances.
+#' every full-model term, the residual variance and any random-intercept variance.
 #' @param data Raw data frame, or path to a CSV.
 #' @param response,forced Response and forced size columns.
 #' @param predictors Candidate predictor names.
@@ -11,7 +11,6 @@
 #' @param reps Positive number of draws per fraction.
 #' @param seed Random seed for the draws.
 #' @param by_group Optional column used to stratify sampling.
-#' @param random_effect_var Random intercept column.
 #' @inheritParams run_treearchi_mlr
 #' @param out_dir Optional directory for two tables and one PNG.
 #' @return A list with term frequencies, replicate BICs, a frequency plot,
@@ -33,7 +32,7 @@ run_treearchi_subsampling <- function(data, response, forced, predictors,
   vars <- union(predictors, forced)
   required <- unique(c(response, vars, random_effect_var, by_group))
   if (!is.data.frame(data) || !all(required %in% names(data)) || length(by_group) > 1L) {
-    stop("Supply data with the response, predictors, random intercept and any sampling stratum.")
+    stop("Supply data with the response, predictors and any requested grouping columns.")
   }
   if (!length(drop_shares) || !is.numeric(drop_shares) || anyNA(drop_shares) ||
       any(drop_shares < 0 | drop_shares >= 1) || anyDuplicated(drop_shares) ||
@@ -44,17 +43,17 @@ run_treearchi_subsampling <- function(data, response, forced, predictors,
   groups <- if (is.null(by_group)) list(rows) else split(rows, data[[by_group]][rows], drop = TRUE)
   sizes <- lengths(groups)
   terms <- build_int_quad_terms(vars)
-  minimum <- length(terms) + 3L + 20L
+  minimum <- length(terms) + 2L + as.integer(!is.null(random_effect_var)) + 20L
   counts <- vapply(drop_shares, function(share) sum(round(sizes * (1 - share))), numeric(1))
   if (any(counts < minimum)) {
     stop("Too few trees after subsampling. Need at least ", minimum,
          " (full model parameter count + 20), found ", min(counts), ".")
   }
 
-  random <- paste0("(1|", random_effect_var, ")")
+  random <- random_intercept(random_effect_var)
   prepare <- function(i) {
     sub <- prepare_model_data(data[i, , drop = FALSE], response, vars)
-    sub[[random_effect_var]] <- data[[random_effect_var]][i]
+    if (!is.null(random_effect_var)) sub[[random_effect_var]] <- data[[random_effect_var]][i]
     sub
   }
   select <- function(d) {
@@ -62,7 +61,7 @@ run_treearchi_subsampling <- function(data, response, forced, predictors,
   }
   reference <- select(prepare(rows))$terms
   refit_bic <- function(terms, d) {
-    stats::BIC(fit_lmer(make_formula(response, terms, random), d, na_action = stats::na.fail))
+    stats::BIC(fit_model(make_formula(response, terms, random), d, na_action = stats::na.fail))
   }
   draws <- expand.grid(replicate = seq_len(reps), drop_share = drop_shares)
   draws$n <- rep(counts, each = reps)

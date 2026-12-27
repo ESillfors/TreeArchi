@@ -40,7 +40,7 @@ model or path to its selected_terms.csv.}
 
 \item{group_reference}{Reference group used in group MLR models.}
 
-\item{random_effect_var}{Random effect variable.}
+\item{random_effect_var}{Random intercept column. Use NULL for ordinary least squares with stats::lm().}
 
 \item{id_col}{ID column.}
 

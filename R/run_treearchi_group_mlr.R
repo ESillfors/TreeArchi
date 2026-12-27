@@ -47,15 +47,15 @@ run_treearchi_group_mlr <- function(data_path, out_base, response_var, group_var
   stats::contrasts(groups) <- stats::contr.treatment(levels(groups))
   dat <- prepare_model_data(raw, response_var, predictors, center_response = FALSE)
   dat[[group_var]] <- groups
-  dat[[random_effect_var]] <- factor(raw[[random_effect_var]])
+  if (!is.null(random_effect_var)) dat[[random_effect_var]] <- factor(raw[[random_effect_var]])
   dat[[id_col]] <- raw[[id_col]]
 
   group_terms <- c(spec$slopes, spec$extra)
   if (length(group_terms)) group_terms <- paste(group_var, group_terms, sep = ":")
-  rand_terms <- paste0("(1|", random_effect_var, ")")
+  rand_terms <- random_intercept(random_effect_var)
   form <- make_formula(response_var, c(spec$terms, group_var, group_terms), rand_terms)
-  model <- fit_lmer(form, dat, inference = TRUE, na_action = stats::na.fail)
-  if (length(attr(lme4::getME(model, "X"), "col.dropped"))) {
+  model <- fit_model(form, dat, inference = TRUE, na_action = stats::na.fail)
+  if (rank_deficient(model)) {
     stop("Rank-deficient group model. Check group sizes and the requested slopes and extra terms.")
   }
   tests <- group_term_tests(model, dat, group_var, response_var, rand_terms)
@@ -75,14 +75,20 @@ run_treearchi_group_mlr <- function(data_path, out_base, response_var, group_var
   safe_write_lines(deparse(form), file.path(dir_model, "MODEL_FORMULA.txt"))
   safe_write_csv(tests, file.path(dir_model, "GROUP_TERM_TESTS.csv"))
   safe_write_csv(fixed, file.path(dir_coef, "TIDY_FIXED.csv"))
-  safe_write_csv(broom.mixed::tidy(model, effects = "ran_pars", conf.int = TRUE),
-                 file.path(dir_model, "TIDY_RANDOM.csv"))
+  if (!is.null(random_effect_var)) {
+    safe_write_csv(broom.mixed::tidy(model, effects = "ran_pars", conf.int = TRUE),
+                   file.path(dir_model, "TIDY_RANDOM.csv"))
+  }
   safe_write_csv(tibble::tibble(AIC = stats::AIC(model), BIC = stats::BIC(model),
                                 logLik = as.numeric(stats::logLik(model)), N = stats::nobs(model),
                                 groups = paste(levels(groups), collapse = ", ")),
                  file.path(dir_model, "FIT_STATS.csv"))
-  r2 <- tryCatch(as.data.frame(performance::r2_nakagawa(model)),
-                 error = function(e) data.frame(error = e$message))
+  r2 <- if (inherits(model, "lm")) {
+    data.frame(R2 = summary(model)$r.squared, adjusted_R2 = summary(model)$adj.r.squared)
+  } else {
+    tryCatch(as.data.frame(performance::r2_nakagawa(model)),
+             error = function(e) data.frame(error = e$message))
+  }
   safe_write_csv(r2, file.path(dir_model, "R2.csv"))
   safe_write_csv(tables$local, file.path(dir_eff, "ALL_GROUP_LOCAL_EFFECTS.csv"))
   safe_write_csv(tables$differences, file.path(dir_eff, "GROUP_DIFFERENCES.csv"))

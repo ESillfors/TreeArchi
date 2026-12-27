@@ -25,5 +25,5 @@ fit_variant <- function(dat, response, forced_var, form, rand_terms, out_dir) {
     dat, response, forced = forced_var, candidates = setdiff(labels, forced_var),
     rand_terms = rand_terms, out_dir = out_dir
   )
-  list(full_model = fit_lmer(form, dat, na_action = stats::na.fail), selected = selected)
+  list(full_model = fit_model(form, dat, na_action = stats::na.fail), selected = selected)
 }

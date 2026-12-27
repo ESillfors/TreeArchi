@@ -31,10 +31,30 @@ fit_lmer <- function(formula_obj, dat, inference = FALSE, na_action = stats::na.
   })
 }
 
+random_intercept <- function(variable) {
+  if (!is.null(variable)) paste0("(1|", variable, ")")
+}
+
+fit_model <- function(formula_obj, dat, inference = FALSE, na_action = stats::na.omit) {
+  if (!"|" %in% all.names(formula_obj)) {
+    return(stats::lm(formula_obj, data = dat, na.action = na_action))
+  }
+  fit_lmer(formula_obj, dat, inference, na_action)
+}
+
+fixed_coefficients <- function(model) {
+  if (inherits(model, "lm")) stats::coef(model) else lme4::fixef(model)
+}
+
+rank_deficient <- function(model) {
+  if (inherits(model, "lm")) model$rank < length(stats::coef(model))
+  else !is.null(attr(lme4::getME(model, "X"), "col.dropped"))
+}
+
 make_formula <- function(resp, fixed_terms, rand_terms) {
   fixed_terms <- fixed_terms[fixed_terms != ""]
   fixed_part <- if (length(fixed_terms) == 0) "1" else paste(fixed_terms, collapse = " + ")
-  stats::as.formula(paste(resp, "~", fixed_part, "+", rand_terms))
+  stats::as.formula(paste(resp, "~", paste(c(fixed_part, rand_terms), collapse = " + ")))
 }
 
 mk_sq <- function(x) {

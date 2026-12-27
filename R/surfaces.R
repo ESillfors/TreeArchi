@@ -109,7 +109,7 @@ surface_values <- function(result, focal, partner, x, y, type) {
     # its intercept and increments once, also for large grids.
     slope <- function(a, b) {
       at <- stats::setNames(list(a, b), c(focal, partner))
-      sum(local_effect_weights(model, focal, at) * lme4::fixef(model))
+      sum(local_effect_weights(model, focal, at) * fixed_coefficients(model))
     }
     zero <- slope(0, 0)
     return(zero + x * (slope(1, 0) - zero) + y * (slope(0, 1) - zero))

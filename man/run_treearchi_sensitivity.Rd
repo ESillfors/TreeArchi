@@ -59,7 +59,7 @@ run_treearchi_sensitivity(
 
 \item{convergence_top_n}{Number of top convergence cases per interaction.}
 
-\item{random_effect_var}{Random effect variable.}
+\item{random_effect_var}{Random intercept column. Use NULL for ordinary least squares with stats::lm().}
 
 \item{id_col}{ID column.}
 

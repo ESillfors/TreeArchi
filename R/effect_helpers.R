@@ -89,7 +89,7 @@ evaluate_effects <- function(model, grid, dummy = list()) {
 compute_local_effects_table <- function(model, dat) {
   terms <- attr(stats::terms(fixed_formula(stats::formula(model))), "term.labels")
   grid <- evaluate_effects(model, effect_grid(dat, terms, all_pairs = TRUE))
-  b <- lme4::fixef(model)
+  b <- fixed_coefficients(model)
   grid$beta_main <- unname(b[grid$focal_var])
   grid$beta_main[is.na(grid$beta_main)] <- 0
   grid$beta_quad <- unname(b[mk_sq(grid$focal_var)])

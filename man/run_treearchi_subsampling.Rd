@@ -32,7 +32,7 @@ run_treearchi_subsampling(
 
 \item{by_group}{Optional column used to stratify sampling.}
 
-\item{random_effect_var}{Random intercept column.}
+\item{random_effect_var}{Random intercept column. Use NULL for ordinary least squares with stats::lm().}
 
 \item{out_dir}{Optional directory for two tables and one PNG.}
 }
@@ -44,7 +44,7 @@ original row indices for each draw and the full-data selected terms.
 Draw trees without replacement, optionally within strata. For each draw,
 repeat the main model's transformations and selection and compare BIC with
 two models refitted on the very same rows. The guard counts the intercept,
-every full-model term and the random-intercept and residual variances.
+every full-model term, the residual variance and any random-intercept variance.
 }
 \examples{
 \donttest{

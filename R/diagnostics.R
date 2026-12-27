@@ -101,7 +101,7 @@ make_diag_plots_lmm <- function(model,
     dat <- dat[seq_len(length(fitted)), , drop = FALSE]
   }
 
-  stdres <- as.numeric(stats::residuals(model, scaled = TRUE))
+  stdres <- as.numeric(resid / stats::sigma(model))
 
   lev_obj <- get_fixedpart_leverage(model)
 

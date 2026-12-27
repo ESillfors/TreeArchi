@@ -29,7 +29,7 @@ run_treearchi_mlr(
 
 \item{predictor_vars}{Predictor variables.}
 
-\item{random_effect_var}{Random effect variable.}
+\item{random_effect_var}{Random intercept column. Use NULL for ordinary least squares with stats::lm().}
 
 \item{id_col}{ID column.}
 

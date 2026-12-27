@@ -1,7 +1,7 @@
 #' Weights that turn fixed effects into a local marginal effect
 #'
 #' The local effect of `focal` is the derivative of the linear predictor with
-#' respect to `focal`. It is a linear combination `sum(w * fixef(model))`.
+#' respect to `focal`. It is a linear combination `sum(w * fixed_coefficients(model))`.
 #' Every fixed-effect term that contains `focal` (main effect, `I(focal^2)`,
 #' two- or three-way interactions, group-specific terms such as
 #' `plot_factor4:focal`) contributes its derivative, multiplied by the values
@@ -13,14 +13,14 @@
 #' `plot_factor4`) it means the reference group. To evaluate group `4`, give
 #' `at = list(..., plot_factor4 = 1)`.
 #'
-#' @param model A fitted `lmerMod` (or `lmerModLmerTest`).
+#' @param model A fitted linear or mixed model.
 #' @param focal Name of the focal predictor.
 #' @param at Named list or vector of values.
 #' @return A named numeric vector of weights, one per fixed effect.
 #' @keywords internal
 #' @noRd
 local_effect_weights <- function(model, focal, at = list()) {
-  b <- lme4::fixef(model)
+  b <- fixed_coefficients(model)
   at <- as.list(at)
   quad <- paste0("I(", focal, "^2)")
   part_value <- function(p) if (is.null(at[[p]])) 0 else as.numeric(at[[p]])
@@ -78,7 +78,7 @@ local_effect_diff <- function(model, focal, at_a, at_b, level = 0.95) {
 #' @keywords internal
 #' @noRd
 lincomb_ci <- function(model, w, focal, level) {
-  b <- lme4::fixef(model)
+  b <- fixed_coefficients(model)
   V <- as.matrix(stats::vcov(model))
   est <- sum(w * b)
   se <- sqrt(drop(t(w) %*% V %*% w))

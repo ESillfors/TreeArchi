@@ -47,7 +47,7 @@ run_treearchi_mlr <- function(data_path,
   dat0 <- dat_raw[, needed, drop = FALSE]
   dat0 <- tidyr::drop_na(dat0)
 
-  rand_terms <- paste0("(1|", random_effect_var, ")")
+  rand_terms <- random_intercept(random_effect_var)
 
   dat_model <- prepare_model_data(
     df = dat0,
@@ -55,7 +55,7 @@ run_treearchi_mlr <- function(data_path,
     predictors = unique(c(forced_var, predictor_vars))
   )
 
-  dat_model[[random_effect_var]] <- dat0[[random_effect_var]]
+  if (!is.null(random_effect_var)) dat_model[[random_effect_var]] <- dat0[[random_effect_var]]
   dat_model[[id_col]] <- dat0[[id_col]]
 
   model_res <- run_interaction_quadratic_bic(
@@ -71,7 +71,8 @@ run_treearchi_mlr <- function(data_path,
   selected_model <- selected$model
   fixed_effects <- broom.mixed::tidy(selected_model, effects = "fixed", conf.int = TRUE)
   model_info <- tibble::tibble(
-    response_var = response_var, forced_var = forced_var, random_effect_var = random_effect_var,
+    response_var = response_var, forced_var = forced_var,
+    random_effect_var = if (is.null(random_effect_var)) NA_character_ else random_effect_var,
     id_col = id_col, N = stats::nobs(selected_model), BIC = selected$BIC,
     selected_terms = paste(selected$terms, collapse = " + "),
     search = selected$search

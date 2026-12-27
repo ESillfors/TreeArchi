@@ -43,16 +43,23 @@ group_term_tests <- function(model, dat, group_var, response_var, rand_terms) {
 
   # Drop exactly the columns assigned to a term. Removing a formula term
   # alone can silently recode the remaining factor interactions.
-  X <- lme4::getME(model, "X")
+  X <- stats::model.matrix(model)
   dplyr::bind_rows(lapply(idx, function(i) {
     use <- attr(X, "assign") != i & attr(X, "assign") != 0
     cols <- make.unique(c(names(dat), paste0(".fixed", seq_len(sum(use)))))
     cols <- cols[seq_along(which(use)) + ncol(dat)]
     reduced <- dat
     reduced[cols] <- as.data.frame(X[, use, drop = FALSE])
-    fit <- fit_lmer(make_formula(response_var, cols, rand_terms), reduced, na_action = stats::na.fail)
-    lr <- 2 * as.numeric(stats::logLik(model) - stats::logLik(fit))
+    fit <- fit_model(make_formula(response_var, cols, rand_terms), reduced, na_action = stats::na.fail)
     df <- sum(attr(X, "assign") == i)
+    if (inherits(model, "lm")) {
+      statistic <- (stats::deviance(fit) - stats::deviance(model)) / df / stats::sigma(model)^2
+      den <- stats::df.residual(model)
+      return(tibble::tibble(term = labels[i], method = "Partial F", statistic = statistic,
+                            df = df, denominator_df = den,
+                            p.value = stats::pf(statistic, df, den, lower.tail = FALSE)))
+    }
+    lr <- 2 * as.numeric(stats::logLik(model) - stats::logLik(fit))
     tibble::tibble(term = labels[i], method = "Likelihood ratio", statistic = lr,
                    df = df, denominator_df = NA_real_,
                    p.value = stats::pchisq(lr, df, lower.tail = FALSE))
@@ -74,7 +81,7 @@ group_effect_tables <- function(model, dat, terms, group_var, lmh_within_group) 
     pooled[[j]] <- grid
     weights[[j]] <- vapply(seq_len(nrow(grid)), function(i) {
       local_effect_weights(model, grid$focal_var[i], c(effect_at(grid, i), dummies[[j]]))
-    }, lme4::fixef(model))
+    }, fixed_coefficients(model))
     if (lmh_within_group) {
       grid <- effect_grid(dat, terms, member, within_group = TRUE, include_singles = TRUE)
       grid$group_level <- groups[j]
@@ -89,8 +96,8 @@ group_effect_tables <- function(model, dat, terms, group_var, lmh_within_group) 
     ci <- dplyr::bind_rows(lapply(seq_len(nrow(grid)), function(i) {
       lincomb_ci(model, contrast[, i], grid$focal_var[i], level = 0.95)
     }))
-    grid$group_effect <- drop(lme4::fixef(model) %*% weights[[j]])
-    grid$mean_effect <- drop(lme4::fixef(model) %*% average)
+    grid$group_effect <- drop(fixed_coefficients(model) %*% weights[[j]])
+    grid$mean_effect <- drop(fixed_coefficients(model) %*% average)
     grid$difference <- ci$estimate
     grid$se <- ci$se
     grid$lower <- ci$lower
