@@ -37,17 +37,15 @@ if (identical(Sys.getenv("NOT_CRAN"), "true")) {
             !("spearman" %in% names(r$pairs)), nrow(r$pairs) == 6, all(r$pairs$n == 5))
 
   # Direct mathematical dependencies are independent of correlation strength.
-  cutoffs <- c(0, 0.6999, 0.7, 0.8999, 0.9, 1)
-  classes <- c("Free", "Free", "Judgment", "Judgment", "Avoid", "Avoid")
-  stopifnot(identical(TreeArchi:::decision1_compatibility(c(cutoffs, -cutoffs)), rep(classes, 2)),
-            identical(r$compatibility, t(r$compatibility)), all(is.na(diag(r$compatibility))),
-            identical(r$derived, t(r$derived)), sum(r$derived) == 4,
-            r$derived["area", "crown width"], r$compatibility["area", "crown width"] == "Free",
-            r$derived["area", "height"], r$compatibility["area", "height"] == "Judgment",
-            !r$derived["span", "crown width"], r$compatibility["span", "crown width"] == "Avoid")
+  stopifnot(identical(r$derived, t(r$derived)), sum(r$derived) == 4,
+            r$derived["area", "crown width"], r$derived["area", "height"],
+            !r$derived["span", "crown width"])
+  heat <- result$plots$correlations$data
+  stopifnot(isTRUE(all.equal(heat$r, r$pearson[lower.tri(r$pearson)])),
+            identical(heat$label, paste0(sprintf("%.2f", round(heat$r, 2) + 0),
+                                         ifelse(r$derived[lower.tri(r$derived)], "*", ""))))
   ij <- cbind(r$pairs$trait_1, r$pairs$trait_2)
   stopifnot(all(r$pairs$derived == r$derived[ij]),
-            all(r$pairs$compatibility == r$compatibility[ij]),
             all(r$pairs$pearson_original == r$pearson_original[ij]),
             all(r$pairs$pearson_transformed == r$pearson[ij]))
 
@@ -107,7 +105,7 @@ if (identical(Sys.getenv("NOT_CRAN"), "true")) {
               setequal(list.files(run$out_dir), files),
               all(file.size(file.path(run$out_dir, files)) > 0),
               identical(snapshot, run[names(run) != "plots"]),
-              all(c("distributions", "pearson_original", "correlations", "compatibility",
+              all(c("distributions", "pearson_original", "correlations",
                     "trait_pc", "scree", "scores", "loadings", "bars", "circles") %in% names(run$plots)))
   }
   ids <- read.csv(file.path(result$out_dir, "pca_scores.csv"), colClasses = "character")$id

@@ -118,7 +118,7 @@ run_treearchi_trait_selection <- function(setup, traits = setup$traits, group_by
   correlations <- decision1_correlations(original[keep, , drop = FALSE], complete,
                                          spearman, derived)
   pca <- decision1_pca(complete[, pca_traits, drop = FALSE], setup$ids[keep], show_pcs, pca_cumulative)
-  settings <- list(spearman = spearman, show_pcs = length(pca$displayed), thresholds = decision1_thresholds,
+  settings <- list(spearman = spearman, show_pcs = length(pca$displayed),
                    log_base = "natural", center = TRUE, scale = TRUE)
   result <- list(response = response, density_traits = density_traits, pca_traits = pca_traits,
                  pca_cumulative = pca_cumulative, height_identity = height_identity,
@@ -205,34 +205,23 @@ decision1_dependencies <- function(derived_from, columns, traits) {
   links
 }
 
-decision1_thresholds <- c(Judgment = 0.7, Avoid = 0.9)
-
-decision1_compatibility <- function(r) {
-  ifelse(abs(r) >= decision1_thresholds[["Avoid"]], "Avoid",
-         ifelse(abs(r) >= decision1_thresholds[["Judgment"]], "Judgment", "Free"))
-}
-
 decision1_correlations <- function(original, x, spearman, links) {
   pearson_original <- stats::cor(original)
   pearson <- stats::cor(x)
   ranks <- if (spearman) stats::cor(original, method = "spearman")
-  compatibility <- decision1_compatibility(pearson)
-  diag(compatibility) <- NA_character_
   derived <- links | t(links)
 
-  # One row per pair. Keep the direction of a declared dependency separately
-  # from the symmetric statistical classification.
+  # Preserve the direction of each declared dependency.
   ij <- which(upper.tri(pearson), arr.ind = TRUE)
   pairs <- data.frame(trait_1 = colnames(x)[ij[, 1]], trait_2 = colnames(x)[ij[, 2]],
                       pearson_original = pearson_original[ij], pearson_transformed = pearson[ij])
   if (spearman) pairs$spearman <- ranks[ij]
-  pairs$compatibility <- compatibility[ij]
   pairs$derived <- derived[ij]
   pairs$dependency <- ifelse(links[ij], paste(pairs$trait_1, "uses", pairs$trait_2),
                              ifelse(t(links)[ij], paste(pairs$trait_2, "uses", pairs$trait_1), ""))
   pairs$n <- nrow(x)
   list(pearson_original = pearson_original, pearson = pearson, spearman = ranks,
-       compatibility = compatibility, derived = derived, pairs = pairs)
+       derived = derived, pairs = pairs)
 }
 
 decision1_pca <- function(x, ids, show_pcs = NULL, cumulative = 0.80) {

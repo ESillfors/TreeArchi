@@ -285,7 +285,7 @@ d1$plots$distributions
 
 ### Correlations
 
-An exclamation mark identifies absolute correlations of at least 0.9.
+An asterisk marks a declared mathematical dependency.
 
 ```{r correlations, echo=FALSE, fig.height=9, fig.alt="Pearson correlations on the analysis scale."}
 d1$plots$correlations
@@ -306,9 +306,9 @@ d1$plots$circles
 
 ### Select traits
 
-**Select traits.** Because the dataset is new and relationships among these traits are not known in advance, trait selection follows a general-to-specific approach [REF: general-to-specific]. Candidate terms are drawn from as broad a set of explanatory traits as possible, so that relationships that might otherwise go unnoticed can be detected. Two restrictions apply: (1) the model must not contain an exact linear combination of traits; (2) a trait calculated from other traits is not used together with them. For example, DBH/height is not a predictor if DBH or height is a predictor, and crown start height and crown depth are not both used together with tree height. There are no other restrictions; model selection decides which terms are supported.
+**Select traits.** Because the dataset is new and relationships among these traits are not known in advance, trait selection follows a general-to-specific approach (Hendry, 2023). Candidate terms are drawn from as broad a set of explanatory traits as possible, so that relationships that might otherwise go unnoticed can be detected. Two restrictions apply: (1) the model must not contain an exact linear combination of traits; (2) a trait calculated from other traits is not used together with them. For example, DBH/height is not a predictor if DBH or height is a predictor, and crown start height and crown depth are not both used together with tree height. Model selection decides which terms are supported.
 
-**Correlated traits.** Correlation between predictors does not bias the estimates; it increases their standard errors. Only exact linear dependence must be removed. Moderately or strongly correlated traits can therefore stay in the candidate set.
+If two predictors are almost linearly related, keep only one, unless there is a biological reason for both. Correlation does not bias the estimates, but it increases their standard errors.
 
 **Question:** Are any candidate traits calculated from other candidate traits (ratios, sums, differences)? If yes, declare them with `derived_from = list(...)`; they are then never combined with their components.
 

@@ -1,8 +1,7 @@
 # Shared styling for the density panels, correlation matrices and PCA figures.
 treearchi_cor_palette <- function() {
   list(neg = "#A899D3", mid = "#F7F4F8", pos = "#C86B98",
-       ink = "#243041", muted = "#526174", border = "#D9DFE9",
-       compatibility = c(Free = "#EEF2F7", Judgment = "#F3B6DC", Avoid = "#9C1F7A"))
+       ink = "#243041", muted = "#526174", border = "#D9DFE9")
 }
 
 treearchi_heatmap_theme <- function(base_size = 13) {
@@ -92,45 +91,29 @@ decision1_density_plot <- function(result, original, x, groups, labels) {
 
 # Numeric axis keys keep the requested order even for repeated display labels.
 decision1_matrix_plot <- function(m, rows, columns, title, subtitle, triangle = FALSE,
-                                  classes = NULL, derived = NULL, caption = NULL) {
+                                  derived = NULL, caption = NULL) {
   pal <- treearchi_cor_palette()
   indices <- if (triangle) which(lower.tri(m), arr.ind = TRUE) else which(!is.na(m), arr.ind = TRUE)
   heat <- data.frame(row = indices[, 1], col = indices[, 2], r = m[indices])
   heat$label <- sprintf("%.2f", round(heat$r, 2) + 0)
-  if (triangle && is.null(classes)) {
-    heat$label <- paste0(heat$label, ifelse(abs(heat$r) >= .9, "!", ""))
-    caption <- paste(caption, "! marks |r| >= 0.9.")
-  }
   heat$row <- factor(heat$row, levels = rev(seq_along(rows)), labels = rev(unname(rows)))
   heat$col <- factor(heat$col, levels = seq_along(columns), labels = unname(columns))
   if (!is.null(derived) && any(derived)) {
     heat$label <- paste0(heat$label, ifelse(derived[indices], "*", ""))
     caption <- paste0(caption, "\n* Declared mathematical dependency. The colour still shows the statistical result.")
   }
-  if (is.null(classes)) {
-    heat$fill <- heat$r
-    heat$ink <- "#182039"
-    scale <- ggplot2::scale_fill_gradient2(
-      low = pal$neg, mid = pal$mid, high = pal$pos, midpoint = 0, limits = c(-1, 1),
-      breaks = c(-1, -0.5, 0, 0.5, 1), name = "Correlation",
-      guide = ggplot2::guide_colourbar(barwidth = grid::unit(2.8, "in"),
-                                       barheight = grid::unit(0.13, "in"))
-    )
-  } else {
-    heat$fill <- factor(classes[indices], levels = names(pal$compatibility))
-    heat$ink <- ifelse(heat$fill == "Avoid", "white", pal$ink)
-    scale <- ggplot2::scale_fill_manual(
-      values = pal$compatibility, drop = FALSE, name = NULL,
-      labels = c("Free   |r| < 0.7", "Judgment   0.7 to < 0.9", "Avoid   |r| >= 0.9"),
-      guide = ggplot2::guide_legend(override.aes = list(colour = pal$border, linewidth = 0.4))
-    )
-  }
+  scale <- ggplot2::scale_fill_gradient2(
+    low = pal$neg, mid = pal$mid, high = pal$pos, midpoint = 0, limits = c(-1, 1),
+    breaks = c(-1, -0.5, 0, 0.5, 1), name = "Correlation",
+    guide = ggplot2::guide_colourbar(barwidth = grid::unit(2.8, "in"),
+                                     barheight = grid::unit(0.13, "in"))
+  )
   ggplot2::ggplot(heat, ggplot2::aes(x = .data$col, y = .data$row)) +
-    ggplot2::geom_tile(ggplot2::aes(fill = .data$fill), colour = "white", linewidth = 0.65,
+    ggplot2::geom_tile(ggplot2::aes(fill = .data$r), colour = "white", linewidth = 0.65,
                        show.legend = TRUE) +
-    ggplot2::geom_text(ggplot2::aes(label = .data$label, colour = .data$ink),
+    ggplot2::geom_text(ggplot2::aes(label = .data$label), colour = "#182039",
                        size = if (!triangle) 3.8 else if (length(rows) > 16) 3.0 else 3.35) +
-    scale + ggplot2::scale_colour_identity() +
+    scale +
     ggplot2::scale_x_discrete(position = if (triangle) "bottom" else "top",
                               expand = ggplot2::expansion(add = 0.5)) +
     ggplot2::scale_y_discrete(expand = ggplot2::expansion(add = 0.5)) +
@@ -161,12 +144,6 @@ decision1_plots <- function(result, original, x, groups) {
       "Identify overlapping information and mathematical dependencies between traits.",
       triangle = TRUE, derived = r$derived,
       caption = paste("Pearson correlations on the analysis scale.", scale)
-    ),
-    compatibility = decision1_matrix_plot(
-      r$pearson, analysis, analysis, "Trait compatibility",
-      paste("Absolute Pearson correlation on the analysis scale.", count),
-      triangle = TRUE, classes = r$compatibility, derived = r$derived,
-      caption = "Classes use unrounded correlations. Use them as guidance alongside biological knowledge."
     )
   )
   if (!is.null(r$spearman)) {
